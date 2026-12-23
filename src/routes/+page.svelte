@@ -146,7 +146,7 @@
 				class="move"
 				onclick={askMove}
 				disabled={!!busy || !to || !from || selection.length === 0}
-				title="Rename into the destination (same shared folder only). The originals are removed."
+				title="Moves the selected items. Across shared folders: reflink copy, check, then remove the originals."
 			>
 				{busy === 'move' ? 'Moving…' : 'Move'}
 			</button>

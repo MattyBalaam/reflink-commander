@@ -52,7 +52,7 @@ docker compose -f test/compose.btrfs.yaml down -v         # -v deletes the Btrfs
 - **Destination inside the source:** refused.
 - **Non-CoW destination** (another filesystem, or a mismatched NOCOW attribute): fails with cp's error, e.g. `Invalid cross-device link`.
 - **Folders:** a failed folder copy can leave a partial tree. The result line says so.
-- **Move:** renames the selected items into the destination after a confirmation. Only works within one shared folder (Btrfs subvolume); across shared folders it fails with "Invalid cross-device link" and changes nothing, so use Reflink copy there. Never overwrites, never falls back to copy+delete, and only moves items inside a From folder (never a configured folder itself).
+- **Move:** after a confirmation, renames the selected items into the destination. Between shared folders (separate Btrfs subvolumes, where renaming isn't possible) it makes a reflink copy, checks the copy matches (entries, sizes, link targets), then deletes the original; if any step fails the original is kept. Never overwrites, never makes a normal copy, and only moves items inside a From folder (never a configured folder itself).
 - **Find uncopied:** lists files in the current folder (and subfolders) that have no file with the same **name and size** anywhere under any To folder. Moved copies count; renamed ones don't. A To folder inside the source is skipped. Read-only.
 
 ## Notes
