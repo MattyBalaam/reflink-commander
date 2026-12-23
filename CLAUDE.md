@@ -51,11 +51,12 @@ src/
 7. The runtime image must have GNU coreutils (Debian base). BusyBox `cp` has no `--reflink`.
 
 ## Commands
+Use **pnpm**, not npm (version pinned in `packageManager`; settings in `pnpm-workspace.yaml`).
 ```sh
-npm install
-BASE_DIR=/tmp/vol DATA_DIR=./data npm run dev
-npm run check          # svelte-check; keep at 0 errors / 0 warnings
-npm run build && BASE_DIR=... DATA_DIR=... PORT=3999 node build
+pnpm install          # pnpm version pinned via packageManager
+BASE_DIR=/tmp/vol DATA_DIR=./data pnpm dev
+pnpm check             # svelte-check; keep at 0 errors / 0 warnings
+pnpm build && BASE_DIR=... DATA_DIR=... PORT=3999 node build
 ```
 
 ## Testing reflinks locally (Linux, root)

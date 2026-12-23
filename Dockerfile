@@ -2,10 +2,12 @@
 # Output is plain JS, so build on the native platform and only switch arch for runtime.
 FROM --platform=$BUILDPLATFORM node:26-slim AS build
 WORKDIR /app
-COPY package.json package-lock.json ./
-RUN npm ci
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+# Node 26 has no corepack: install the pnpm version pinned in package.json's packageManager.
+RUN npm install -g "$(node -p "require('./package.json').packageManager")" \
+ && pnpm install --frozen-lockfile
 COPY . .
-RUN npm run build && npm prune --omit=dev
+RUN pnpm build && pnpm prune --prod
 
 # ---- runtime ----
 # Debian base: GNU coreutils cp supports --reflink=always (BusyBox/Alpine cp does not).

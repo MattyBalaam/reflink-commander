@@ -59,7 +59,7 @@ docker compose -f test/compose.btrfs.yaml down -v         # -v deletes the Btrfs
 
 ## Develop
 ```sh
-npm install
-BASE_DIR=/path/to/test DATA_DIR=./data npm run dev
-npm run check
+pnpm install
+BASE_DIR=/path/to/test DATA_DIR=./data pnpm dev
+pnpm check
 ```
