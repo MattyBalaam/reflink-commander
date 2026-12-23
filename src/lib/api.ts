@@ -57,3 +57,50 @@ export function formatDate(ms: number): string {
 export function basename(p: string): string {
 	return p.split('/').filter(Boolean).pop() ?? p;
 }
+
+/**
+ * Turns a release-style name into plain words for searching:
+ * "The.Movie_2019+1080p.DDP5.1.mkv" → "The Movie 2019 1080p DDP5.1".
+ * Files lose their extension; short decimals (5.1, 7.1) and hyphens are kept.
+ */
+export function cleanName(name: string, isFile: boolean): string {
+	let base = name;
+	if (isFile) {
+		const dot = name.lastIndexOf('.');
+		if (dot > 0) base = name.slice(0, dot);
+	}
+	return base
+		.replace(/[._+]/g, (ch, i: number, str: string) =>
+			// Keep short decimals like audio channels (5.1, 7.1), but split "2019.1080p".
+			ch === '.' && !isDigit(str[i - 2]) && isDigit(str[i - 1]) && isDigit(str[i + 1]) && !isDigit(str[i + 2])
+				? '.'
+				: ' '
+		)
+		.replace(/\s+/g, ' ')
+		.trim();
+}
+
+function isDigit(c: string | undefined): boolean {
+	return c !== undefined && c >= '0' && c <= '9';
+}
+
+/** Copies text to the clipboard, also on plain-http LAN addresses where navigator.clipboard is unavailable. */
+export async function copyText(text: string): Promise<void> {
+	if (window.isSecureContext && navigator.clipboard) {
+		await navigator.clipboard.writeText(text);
+		return;
+	}
+	const area = document.createElement('textarea');
+	area.value = text;
+	area.setAttribute('readonly', '');
+	area.style.position = 'fixed';
+	area.style.opacity = '0';
+	document.body.append(area);
+	area.focus({ preventScroll: true });
+	area.select();
+	try {
+		if (!document.execCommand('copy')) throw new Error('Copy was blocked by the browser');
+	} finally {
+		area.remove();
+	}
+}

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { api, formatDate, formatSize } from '#lib/api.ts';
+	import { api, cleanName, copyText, formatDate, formatSize } from '#lib/api.ts';
 	import type { Entry, ScanResponse } from '#lib/types.ts';
 
 	interface Props {
@@ -21,6 +21,24 @@
 	let showHidden = $state(false);
 	let filter = $state('');
 	let lastClicked = $state<number | null>(null);
+
+	/** Path whose "Copy name" button briefly shows "Copied ✓". */
+	let copied = $state<string | null>(null);
+	let copiedTimer: ReturnType<typeof setTimeout> | undefined;
+
+	async function copyName(entry: Entry) {
+		const text = cleanName(entry.name, entry.type !== 'dir');
+		try {
+			await copyText(text);
+		} catch {
+			// Browser refused: show it pre-selected so ⌘C / Ctrl+C works.
+			window.prompt('Copy this name (⌘C / Ctrl+C):', text);
+			return;
+		}
+		copied = entry.path;
+		clearTimeout(copiedTimer);
+		copiedTimer = setTimeout(() => (copied = null), 1500);
+	}
 
 	let scan = $state<ScanResponse | null>(null);
 	let scanning = $state(false);
@@ -279,13 +297,14 @@
 							</button>
 						</th>
 					{/each}
+					<th class="actions">Actions</th>
 				</tr>
 			</thead>
 			<tbody>
 				{#if up}
 					<tr class="up" ondblclick={() => load(up)}>
 						<td></td>
-						<td colspan="4"><button class="link" onclick={() => load(up)}>↰ ..</button></td>
+						<td colspan="5"><button class="link" onclick={() => load(up)}>↰ ..</button></td>
 					</tr>
 				{/if}
 				{#each visible as entry, i (entry.path)}
@@ -318,10 +337,23 @@
 						<td class="num">{entry.type === 'file' ? formatSize(entry.size) : ''}</td>
 						<td class="date">{entry.created === null ? '—' : formatDate(entry.created)}</td>
 						<td class="date">{formatDate(entry.mtime)}</td>
+						<td class="actions">
+							<button
+								class="sm"
+								title={`Copy “${cleanName(entry.name, entry.type !== 'dir')}”`}
+								onclick={(e) => {
+									e.stopPropagation();
+									copyName(entry);
+								}}
+								ondblclick={(e) => e.stopPropagation()}
+							>
+								{copied === entry.path ? 'Copied ✓' : 'Copy name'}
+							</button>
+						</td>
 					</tr>
 				{:else}
 					{#if !loading}
-						<tr><td colspan="5" class="muted pad">Empty folder</td></tr>
+						<tr><td colspan="6" class="muted pad">Empty folder</td></tr>
 					{/if}
 				{/each}
 			</tbody>
@@ -475,6 +507,13 @@
 		text-align: right;
 		font-family: var(--mono);
 		font-size: 0.82rem;
+	}
+	.actions {
+		width: 1%;
+		text-align: right;
+	}
+	td.actions button {
+		min-width: 5.5rem;
 	}
 	.date {
 		color: var(--muted);
