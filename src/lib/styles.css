@@ -1,0 +1,138 @@
+:root {
+	color-scheme: light dark;
+	--font: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+	--mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+	--radius: 10px;
+
+	--bg: #f4f5f7;
+	--surface: #ffffff;
+	--surface-2: #f8f9fb;
+	--border: #dde1e7;
+	--border-soft: #eef0f3;
+	--hover: #eef2f7;
+	--text: #1b1f24;
+	--muted: #66707c;
+
+	--from: #2563eb;
+	--from-soft: #e6eeff;
+	--to: #0f8a5f;
+	--to-soft: #e2f5ec;
+	--ok: #0f8a5f;
+	--ok-soft: #e2f5ec;
+	--warn: #b45309;
+	--warn-soft: #fdf0dc;
+	--err: #c0262d;
+	--err-soft: #fde6e7;
+}
+
+@media (prefers-color-scheme: dark) {
+	:root {
+		--bg: #0f1216;
+		--surface: #161a20;
+		--surface-2: #1b2028;
+		--border: #2a313b;
+		--border-soft: #20262e;
+		--hover: #202732;
+		--text: #e6e9ed;
+		--muted: #8b95a1;
+
+		--from: #6ea0ff;
+		--from-soft: #1a2944;
+		--to: #4fd1a1;
+		--to-soft: #13302a;
+		--ok: #4fd1a1;
+		--ok-soft: #13302a;
+		--warn: #f0b35a;
+		--warn-soft: #3a2a12;
+		--err: #ff7b80;
+		--err-soft: #3d1a1d;
+	}
+}
+
+* {
+	box-sizing: border-box;
+}
+
+html,
+body {
+	margin: 0;
+	background: var(--bg);
+	color: var(--text);
+	font-family: var(--font);
+	font-size: 15px;
+}
+
+code {
+	font-family: var(--mono);
+}
+
+button {
+	font: inherit;
+	padding: 0.4rem 0.8rem;
+	border-radius: 7px;
+	border: 1px solid var(--border);
+	background: var(--surface);
+	color: var(--text);
+	cursor: pointer;
+}
+button:hover:not(:disabled) {
+	background: var(--hover);
+}
+button:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+button.primary {
+	background: var(--from);
+	border-color: var(--from);
+	color: #fff;
+	font-weight: 600;
+}
+button.primary:hover:not(:disabled) {
+	filter: brightness(1.08);
+	background: var(--from);
+}
+button.ghost {
+	background: transparent;
+	border-color: transparent;
+}
+button.ghost:hover:not(:disabled) {
+	background: var(--hover);
+}
+button.sm {
+	padding: 0.15rem 0.45rem;
+	font-size: 0.8rem;
+}
+button.danger {
+	color: var(--err);
+}
+button.link {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	cursor: pointer;
+}
+button.link:hover {
+	text-decoration: underline;
+	background: none;
+}
+
+input:not([type='checkbox']) {
+	font: inherit;
+	padding: 0.35rem 0.6rem;
+	border-radius: 7px;
+	border: 1px solid var(--border);
+	background: var(--surface);
+	color: var(--text);
+}
+input[type='checkbox'] {
+	accent-color: var(--from);
+}
+
+.muted {
+	color: var(--muted);
+}
+.error {
+	color: var(--err);
+}

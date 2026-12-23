@@ -1,0 +1,21 @@
+# Local reflink test on Docker Desktop (Mac). Usage from the repo root:
+#   docker compose -f compose.yaml build   # optional: test local code instead of the published image
+#   docker compose -f test/compose.btrfs.yaml up --build
+# Then open http://localhost:3080
+services:
+  reflink-test:
+    build:
+      context: ..
+      dockerfile: test/Dockerfile.btrfs
+    container_name: reflink-test
+    privileged: true # needed for mount -o loop
+    ports:
+      - "3080:3000"
+    environment:
+      BASE_DIR: /volume1
+      DATA_DIR: /data
+      ORIGIN: http://localhost:3080
+    volumes:
+      - reflink-store:/store
+volumes:
+  reflink-store:

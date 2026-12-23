@@ -1,0 +1,23 @@
+services:
+  reflink-commander:
+    # Prebuilt by GitHub Actions. To build locally instead: docker compose up -d --build
+    image: ghcr.io/mattybalaam/reflink-commander:latest
+    build: .
+    container_name: reflink-commander
+    restart: unless-stopped
+    # Run as your UGOS user so new files are owned by you (check with `id` over SSH).
+    user: "${PUID:-1000}:${PGID:-10}"
+    ports:
+      - "3080:3000"
+    environment:
+      BASE_DIR: /volume1
+      DATA_DIR: /data
+      # Needed by adapter-node behind a proxy or on a non-localhost URL (form/CSRF checks):
+      ORIGIN: ${ORIGIN:-http://nas.local:3080}
+      # Optional basic auth; remove both if Traefik already handles auth.
+      AUTH_USER: ${AUTH_USER:-}
+      AUTH_PASS: ${AUTH_PASS:-}
+    volumes:
+      # ONE mount for the whole volume: reflinks need source and target on the same mount.
+      - /volume1:/volume1
+      - ./data:/data

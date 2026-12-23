@@ -1,0 +1,65 @@
+# Reflink Commander
+
+Small SvelteKit web app for the UGREEN NAS (UGOS, Btrfs). It copies files and folders between folders you configure, using `cp -a --reflink=always`. A copy either shares extents with the source and uses no extra space, or it fails. It never silently makes a full copy.
+
+```
+┌ From folders ─ Configure ┐  ┌ To folders ─ Configure ┐
+│ ▸ films   /volume1/media │  │ ◂ backup  /volume1/bak │
+└──────────────────────────┘  └────────────────────────┘
+ films → backup                       [Reflink copy 3 items]
+┌ /volume1/media/films ─────────────────── Filter  ↻ ──┐
+│ ☐ 📁 Holiday                                         │
+│ ☑ 📄 big.mkv                     100 MB  23 Dec 2026 │
+└──────────────────────────────────────────────────────┘
+ Results: COPIED big.mkv → /volume1/bak/big.mkv   9 ms
+```
+
+## Stack
+- SvelteKit 3 + Svelte 5 (runes), `@sveltejs/adapter-node`
+- No database: config lives in `DATA_DIR/config.json`
+- Plain JSON endpoints under `/api` (config, list, copy, mkdir)
+
+## Run on the NAS
+GitHub Actions publishes `ghcr.io/mattybalaam/reflink-commander` (amd64 + arm64) on every push to `main`.
+```sh
+# put compose.yaml on the NAS, then:
+PUID=$(id -u) PGID=$(id -g) docker compose up -d
+# update: docker compose pull && docker compose up -d
+# open http://<nas-ip>:3080
+```
+Or add it as a stack in Dockhand using `compose.yaml`. To build from source instead, clone the repo and use `docker compose up -d --build`.
+
+## Test reflinks on a Mac
+Docker Desktop's Linux VM supports Btrfs. `test/compose.btrfs.yaml` runs the app privileged on a loop-mounted, throwaway Btrfs image with sample data:
+```sh
+docker compose -f compose.yaml build   # optional: use local code instead of the published image
+docker compose -f test/compose.btrfs.yaml up --build -d   # http://localhost:3080
+docker compose -f test/compose.btrfs.yaml down -v         # -v deletes the Btrfs image
+```
+
+## Environment
+| Var | Default | Purpose |
+|---|---|---|
+| `BASE_DIR` | `/volume1` | Every path must resolve inside this, symlinks included |
+| `DATA_DIR` | `/data` | Where `config.json` is stored |
+| `PORT` | `3000` | HTTP port inside the container |
+| `ORIGIN` | – | Public URL, e.g. `https://files.example.co.uk`. adapter-node needs it |
+| `AUTH_USER` / `AUTH_PASS` | unset | Turns on HTTP basic auth when both are set |
+
+## Behaviour
+- **Copy:** `cp -a --reflink=always -- <src> <dest>/<name>`, one item at a time, with a result for each item.
+- **Existing target:** skipped, never overwritten.
+- **Destination inside the source:** refused.
+- **Non-CoW destination** (another filesystem, or a mismatched NOCOW attribute): fails with cp's error, e.g. `Invalid cross-device link`.
+- **Folders:** a failed folder copy can leave a partial tree. The result line says so.
+
+## Notes
+- Keep a **single** bind mount (`/volume1:/volume1`). Reflinks between two separate bind mounts can fail with `EXDEV`.
+- Don't expose this to the internet without auth. It can read and write everything under `BASE_DIR` with the container user's permissions. Putting it behind Traefik with auth is the safer option.
+
+## Develop
+```sh
+npm install
+BASE_DIR=/path/to/test DATA_DIR=./data npm run dev
+npm run check
+```

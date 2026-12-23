@@ -1,0 +1,9 @@
+# Test-only image: the real app image plus btrfs-progs, run privileged so it can
+# loop-mount a Btrfs filesystem at /volume1. Not for the NAS.
+FROM ghcr.io/mattybalaam/reflink-commander:latest
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends btrfs-progs && rm -rf /var/lib/apt/lists/*
+COPY test/btrfs-entrypoint.sh /usr/local/bin/btrfs-entrypoint.sh
+RUN chmod +x /usr/local/bin/btrfs-entrypoint.sh
+ENTRYPOINT ["/usr/local/bin/btrfs-entrypoint.sh"]
+CMD ["node", "build"]
