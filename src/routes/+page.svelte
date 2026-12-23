@@ -11,7 +11,7 @@
 	let to = $state<string | null>(null);
 	let selection = $state<string[]>([]);
 	let configuring = $state<'from' | 'to' | null>(null);
-	let copying = $state(false);
+	let busy = $state<'copy' | 'move' | null>(null);
 	let results = $state<CopyResult[]>([]);
 	let refreshKey = $state(0);
 
@@ -59,26 +59,41 @@
 		if (kind === 'to' && (!to || !next.toFolders.includes(to))) to = next.toFolders[0] ?? null;
 	}
 
-	async function copy() {
+	let moveDialog = $state<HTMLDialogElement>();
+	let pendingMove = $state<{ items: string[]; dest: string } | null>(null);
+
+	function askMove() {
 		if (!to || selection.length === 0) return;
-		copying = true;
+		pendingMove = { items: $state.snapshot(selection), dest: to };
+		moveDialog?.showModal();
+	}
+
+	function confirmMove() {
+		moveDialog?.close();
+		if (pendingMove) run('move', pendingMove.items, pendingMove.dest);
+	}
+
+	function copy() {
+		if (to && selection.length) run('copy', $state.snapshot(selection), to);
+	}
+
+	async function run(action: 'copy' | 'move', items: string[], dest: string) {
+		busy = action;
 		try {
-			const res = await api.copy($state.snapshot(selection), to);
+			const res = await (action === 'copy' ? api.copy(items, dest) : api.move(items, dest));
 			results = [...res.results, ...results].slice(0, 200);
 			refreshKey++;
 		} catch (e) {
-			results = [
-				{ source: '', target: to, status: 'failed', message: (e as Error).message, ms: 0 },
-				...results
-			];
+			results = [{ source: '', target: dest, status: 'failed', message: (e as Error).message, ms: 0 }, ...results];
 		} finally {
-			copying = false;
+			busy = null;
 		}
 	}
 
 	const sameFolder = $derived(!!from && !!to && from === to);
 	const summary = $derived({
 		copied: results.filter((r) => r.status === 'copied').length,
+		moved: results.filter((r) => r.status === 'moved').length,
 		skipped: results.filter((r) => r.status === 'skipped').length,
 		failed: results.filter((r) => r.status === 'failed').length
 	});
@@ -128,12 +143,20 @@
 			</div>
 			{#if sameFolder}<span class="warn">Source and destination are the same folder</span>{/if}
 			<button
+				class="move"
+				onclick={askMove}
+				disabled={!!busy || !to || !from || selection.length === 0}
+				title="Rename into the destination (same shared folder only). The originals are removed."
+			>
+				{busy === 'move' ? 'Moving…' : 'Move'}
+			</button>
+			<button
 				class="primary"
 				onclick={copy}
-				disabled={copying || !to || !from || selection.length === 0}
+				disabled={!!busy || !to || !from || selection.length === 0}
 				title="cp -a --reflink=always"
 			>
-				{copying
+				{busy === 'copy'
 					? 'Copying…'
 					: selection.length
 						? `Reflink copy ${selection.length} ${selection.length === 1 ? 'item' : 'items'}`
@@ -151,7 +174,10 @@
 			<section class="log">
 				<header>
 					<h2>Results</h2>
-					<span class="muted">{summary.copied} copied · {summary.skipped} skipped · {summary.failed} failed</span>
+					<span class="muted">
+						{summary.copied} copied ·{summary.moved ? ` ${summary.moved} moved ·` : ''}
+						{summary.skipped} skipped · {summary.failed} failed
+					</span>
 					<button class="ghost sm" onclick={() => (results = [])}>Clear</button>
 				</header>
 				<ul>
@@ -169,6 +195,26 @@
 		{/if}
 	{/if}
 </main>
+
+<dialog bind:this={moveDialog} class="confirm" aria-labelledby="move-title" onclose={() => (pendingMove = null)}>
+	{#if pendingMove}
+		<h2 id="move-title">Move {pendingMove.items.length} {pendingMove.items.length === 1 ? 'item' : 'items'}?</h2>
+		<ul class="items">
+			{#each pendingMove.items.slice(0, 8) as item (item)}
+				<li><code>{basename(item)}</code></li>
+			{/each}
+			{#if pendingMove.items.length > 8}<li class="muted">…and {pendingMove.items.length - 8} more</li>{/if}
+		</ul>
+		<p>to <code>{pendingMove.dest}</code></p>
+		<p class="note">
+			They will no longer be in their current folder. Check the files aren’t in use by another app before moving.
+		</p>
+		<div class="buttons">
+			<button class="ghost" onclick={() => moveDialog?.close()}>Cancel</button>
+			<button class="primary" onclick={confirmMove}>Move</button>
+		</div>
+	{/if}
+</dialog>
 
 {#if configuring && config}
 	<ConfigureDialog
@@ -252,8 +298,50 @@
 		color: var(--warn);
 		font-size: 0.85rem;
 	}
-	.actionbar .primary {
+	.actionbar .move {
 		margin-left: auto;
+	}
+	.confirm {
+		width: min(28rem, calc(100vw - 2rem));
+		padding: 1.25rem;
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		background: var(--surface);
+		color: var(--text);
+	}
+	.confirm::backdrop {
+		background: rgb(0 0 0 / 0.45);
+	}
+	.confirm h2 {
+		margin: 0 0 0.75rem;
+		font-size: 1.1rem;
+	}
+	.confirm .items {
+		margin: 0;
+		padding: 0.5rem 0.75rem;
+		list-style: none;
+		max-height: 12rem;
+		overflow: auto;
+		background: var(--surface-2);
+		border: 1px solid var(--border-soft);
+		border-radius: 7px;
+		font-size: 0.85rem;
+	}
+	.confirm p {
+		margin: 0.75rem 0 0;
+		font-size: 0.9rem;
+	}
+	.confirm .note {
+		padding: 0.5rem 0.7rem;
+		border-radius: 7px;
+		background: var(--warn-soft);
+		color: var(--warn);
+	}
+	.confirm .buttons {
+		display: flex;
+		justify-content: flex-end;
+		gap: 0.5rem;
+		margin-top: 1rem;
 	}
 	main > :global(.browser) {
 		flex: 1;
@@ -316,7 +404,8 @@
 		text-transform: uppercase;
 		padding: 0.05rem 0;
 	}
-	.copied .badge {
+	.copied .badge,
+	.moved .badge {
 		background: var(--ok-soft);
 		color: var(--ok);
 	}

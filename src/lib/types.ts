@@ -32,7 +32,7 @@ export interface CopyRequest {
 	dest: string;
 }
 
-export type CopyStatus = 'copied' | 'skipped' | 'failed';
+export type CopyStatus = 'copied' | 'moved' | 'skipped' | 'failed';
 
 export interface CopyResult {
 	source: string;

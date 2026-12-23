@@ -20,6 +20,8 @@ export const api = {
 		request<ListResponse>(`/api/list${path ? `?path=${encodeURIComponent(path)}` : ''}`),
 	copy: (sources: string[], dest: string) =>
 		request<CopyResponse>('/api/copy', { method: 'POST', body: JSON.stringify({ sources, dest }) }),
+	move: (sources: string[], dest: string) =>
+		request<CopyResponse>('/api/move', { method: 'POST', body: JSON.stringify({ sources, dest }) }),
 	scan: (path: string, includeHidden: boolean) =>
 		request<ScanResponse>('/api/scan', { method: 'POST', body: JSON.stringify({ path, includeHidden }) }),
 	mkdir: (parent: string, name: string) =>

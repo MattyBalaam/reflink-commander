@@ -1,4 +1,4 @@
-import { realpath, stat } from 'node:fs/promises';
+import { lstat, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { error } from '@sveltejs/kit';
 
@@ -41,4 +41,24 @@ export async function resolveSafeDir(input: unknown): Promise<string> {
 	const s = await stat(p);
 	if (!s.isDirectory()) error(400, `Not a directory: ${p}`);
 	return p;
+}
+
+/**
+ * Like resolveSafe, but for an item that will itself be acted on (moved): the parent folder is
+ * resolved and checked, the last segment is kept as-is, so a symlink refers to the link itself,
+ * not to whatever it points at.
+ */
+export async function resolveSafeEntry(input: unknown): Promise<string> {
+	if (typeof input !== 'string' || input.length === 0) error(400, 'Path is required');
+	const absolute = path.resolve(BASE_DIR, input);
+	const name = path.basename(absolute);
+	if (!name || name === '.' || name === '..' || absolute === BASE_DIR) error(400, 'Invalid path');
+	const parent = await resolveSafeDir(path.dirname(absolute));
+	const entry = path.join(parent, name);
+	try {
+		await lstat(entry);
+	} catch {
+		error(404, `Not found: ${absolute}`);
+	}
+	return entry;
 }

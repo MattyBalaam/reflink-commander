@@ -1,7 +1,7 @@
 # Reflink Commander — context for Claude Code
 
 ## Purpose
-A small self-hosted web UI for copying files and folders between configured folders on a UGREEN NAS. Every copy must be a Btrfs reflink (copy-on-write, no extra space). The guarantee comes from `cp -a --reflink=always`: it either reflinks or fails. **Never add a fallback to a normal copy.**
+A small self-hosted web UI for copying files and folders between configured folders on a UGREEN NAS. Every copy must be a Btrfs reflink (copy-on-write, no extra space). The guarantee comes from `cp -a --reflink=always`: it either reflinks or fails. **Never add a fallback to a normal copy.** Move is rename-only (`mv --no-copy`), for the same reason.
 
 ## Target environment
 - UGREEN DXP4800 Plus running UGOS (Debian-based), RAID 5 storage pool, **Btrfs**, data under `/volume1`.
@@ -29,6 +29,7 @@ src/
     server/paths.ts             BASE_DIR/DATA_DIR, resolveSafe(), isInside()  ← security boundary
     server/config.ts            load/save DATA_DIR/config.json (atomic write)
     server/scan.ts              findUncopied(): source files with no same name+size file under any To folder
+    server/move.ts              moveItem(): mv --no-copy --update=none-fail -T (rename only; fails across subvolumes)
     server/reflink.ts           reflinkCopy(): cp -a --reflink=always, skip if target exists
     components/FolderPanel.svelte      From/To list with Configure button
     components/ConfigureDialog.svelte  <dialog> folder picker: add/remove/reorder/mkdir
@@ -39,6 +40,7 @@ src/
     api/list    GET ?path=      directory listing, dirs first
     api/copy    POST            { sources[], dest } → per-item results (sequential)
     api/mkdir   POST            { parent, name }
+    api/move    POST            { sources[], dest } → per-item results; sources via resolveSafeEntry (links move as links)
     api/scan    POST            { path, includeHidden } → uncopied files (read-only, recursive, no symlinks)
 ```
 
@@ -50,7 +52,8 @@ src/
 5. Execute with `execFile` and argument arrays only, never a shell string. Pass `--` before paths.
 6. Keep one bind mount (`/volume1:/volume1`). Reflinks across separate mounts can fail with EXDEV.
 7. The runtime image must have GNU coreutils (Debian base). BusyBox `cp` has no `--reflink`.
-8. No authentication, by the owner's choice (LAN only; Traefik auth middleware if exposed). A login page existed once and was removed; see git history. Don't re-add one without asking.
+8. Move: only items strictly inside a From folder; never one that is or contains a configured folder; never overwrites; never copy+delete (cross-subvolume moves fail, the user copies instead).
+9. No authentication, by the owner's choice (LAN only; Traefik auth middleware if exposed). A login page existed once and was removed; see git history. Don't re-add one without asking.
 
 ## Commands
 Use **pnpm**, not npm (version pinned in `packageManager`; settings in `pnpm-workspace.yaml`).
@@ -82,7 +85,7 @@ Env vars: `BASE_DIR`, `DATA_DIR`, `PORT`. `ORIGIN` isn't needed: there are no fo
 - Copies are sequential with no progress indicator or cancel. Large folder trees are fast for reflinks but give no feedback while running.
 - No keyboard navigation (arrow keys, Space to select, Enter to open, F5 to copy).
 - Failed folder copies can leave partial trees; the UI only reports it, with no cleanup.
-- No rename, move or delete, on purpose (copy-only tool). Discuss before adding destructive operations.
+- Move exists (rename within one subvolume, confirmed in a dialog). No rename-in-place or delete, on purpose. Discuss before adding destructive operations.
 - A failed copy (e.g. EXDEV) leaves a 0-byte target, so a retry reports `skipped` instead of the real error.
 
 ## Style
