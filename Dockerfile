@@ -1,6 +1,6 @@
 # ---- build ----
 # Output is plain JS, so build on the native platform and only switch arch for runtime.
-FROM --platform=$BUILDPLATFORM node:24-slim AS build
+FROM --platform=$BUILDPLATFORM node:26-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -9,7 +9,7 @@ RUN npm run build && npm prune --omit=dev
 
 # ---- runtime ----
 # Debian base: GNU coreutils cp supports --reflink=always (BusyBox/Alpine cp does not).
-FROM node:24-slim
+FROM node:26-slim
 WORKDIR /app
 ENV NODE_ENV=production \
     PORT=3000 \
