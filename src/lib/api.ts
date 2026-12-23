@@ -5,10 +5,6 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 		...init,
 		headers: { 'content-type': 'application/json', ...init?.headers }
 	});
-	if (res.status === 401) {
-		// Session expired or logged out elsewhere: go to the login page and come back here.
-		location.assign(`/login?next=${encodeURIComponent(location.pathname + location.search)}`);
-	}
 	if (!res.ok) {
 		const body = await res.json().catch(() => null);
 		throw new Error(body?.message ?? `${res.status} ${res.statusText}`);

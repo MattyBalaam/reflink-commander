@@ -4,9 +4,6 @@
 	import ConfigureDialog from '#lib/components/ConfigureDialog.svelte';
 	import FolderPanel from '#lib/components/FolderPanel.svelte';
 	import type { ConfigResponse, CopyResult } from '#lib/types.ts';
-	import type { PageProps } from './$types';
-
-	let { data }: PageProps = $props();
 
 	let config = $state<ConfigResponse | null>(null);
 	let loadError = $state('');
@@ -95,12 +92,6 @@
 	<div class="titlebar">
 		<h1>Reflink Commander</h1>
 		{#if config}<span class="base">base: <code>{config.baseDir}</code></span>{/if}
-		{#if data.user}
-			<form class="account" method="POST" action="/logout">
-				<span class="muted">{data.user}</span>
-				<button type="submit" class="ghost sm">Log out</button>
-			</form>
-		{/if}
 	</div>
 
 	{#if loadError}
@@ -212,13 +203,6 @@
 	}
 	.base {
 		color: var(--muted);
-		font-size: 0.85rem;
-	}
-	.account {
-		margin-left: auto;
-		display: flex;
-		align-items: baseline;
-		gap: 0.5rem;
 		font-size: 0.85rem;
 	}
 	.panels {

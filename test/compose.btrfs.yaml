@@ -14,10 +14,9 @@ services:
     environment:
       BASE_DIR: /volume1
       DATA_DIR: /data
-      ORIGIN: http://localhost:3080
     volumes:
       - reflink-store:/store
-      - reflink-data:/data # config.json + auth.json; down -v resets the login too
+      - reflink-data:/data # config.json
 volumes:
   reflink-store:
   reflink-data:

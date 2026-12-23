@@ -43,19 +43,6 @@ docker compose -f test/compose.btrfs.yaml down -v         # -v deletes the Btrfs
 | `BASE_DIR` | `/volume1` | Every path must resolve inside this, symlinks included |
 | `DATA_DIR` | `/data` | Where `config.json` is stored |
 | `PORT` | `3000` | HTTP port inside the container |
-| `ORIGIN` | – | Public URL, e.g. `https://files.example.co.uk`. adapter-node needs it |
-| `AUTH_DISABLED` | unset | `true` turns the login off. Only behind a proxy that already authenticates |
-
-## Login
-No credentials go in the compose file. On first start the container logs a one-time **setup code**:
-```
-  Open the app and enter this setup code: K7QX2-M9RTA
-```
-Open the app, enter the code and choose a username and password. The password is stored as a scrypt hash in `DATA_DIR/auth.json` (mode 600); sessions are signed cookies that last 30 days. Failed logins are limited to 10 per 15 minutes per client address.
-
-**Forgot the password?** Delete `auth.json` from the data folder and restart the container; a new setup code is logged.
-
-`ORIGIN` must match the URL you open (scheme, host, port). The session cookie is only marked `Secure` when that URL is `https://`.
 
 ## Behaviour
 - **Copy:** `cp -a --reflink=always -- <src> <dest>/<name>`, one item at a time, with a result for each item.
@@ -66,7 +53,7 @@ Open the app, enter the code and choose a username and password. The password is
 
 ## Notes
 - Keep a **single** bind mount (`/volume1:/volume1`). Reflinks between two separate bind mounts can fail with `EXDEV`.
-- It can read and write everything under `BASE_DIR` with the container user's permissions. Use HTTPS (e.g. Traefik) for anything beyond the LAN, so the login isn't sent in plain text.
+- **There is no login.** Anyone who can reach the port can browse and copy anything under `BASE_DIR` (it never deletes or overwrites). Keep it on the LAN; if you publish it through Traefik, put an auth middleware (basic auth, Authelia, etc.) in front.
 
 ## Develop
 ```sh

@@ -22,24 +22,18 @@ A small self-hosted web UI for copying files and folders between configured fold
 ## Layout
 ```
 src/
-  hooks.server.ts               login gate: redirects to /setup or /login, 401 for /api; init logs setup code
   lib/
     types.ts                    shared API types
     api.ts                      client fetch helpers + formatters
     styles.css                  global CSS variables (light/dark)
-    server/auth.ts              DATA_DIR/auth.json (scrypt hash + HMAC secret), setup code, signed sessions, throttle
-    server/session.ts           session cookie set/clear, safeNext()
     server/paths.ts             BASE_DIR/DATA_DIR, resolveSafe(), isInside()  ← security boundary
     server/config.ts            load/save DATA_DIR/config.json (atomic write)
     server/reflink.ts           reflinkCopy(): cp -a --reflink=always, skip if target exists
     components/FolderPanel.svelte      From/To list with Configure button
     components/ConfigureDialog.svelte  <dialog> folder picker: add/remove/reorder/mkdir
-    components/AuthCard.svelte         layout for /login and /setup
     components/Browser.svelte          expanded "from" folder: select, shift-range, filter, hidden
   routes/
     +page.svelte                orchestrates panels, action bar, results log
-    login/ setup/               form actions; setup needs the code from the container logs
-    logout/     POST            clears the session cookie
     api/config  GET/PUT         { fromFolders, toFolders } (+ baseDir, missing)
     api/list    GET ?path=      directory listing, dirs first
     api/copy    POST            { sources[], dest } → per-item results (sequential)
@@ -54,7 +48,7 @@ src/
 5. Execute with `execFile` and argument arrays only, never a shell string. Pass `--` before paths.
 6. Keep one bind mount (`/volume1:/volume1`). Reflinks across separate mounts can fail with EXDEV.
 7. The runtime image must have GNU coreutils (Debian base). BusyBox `cp` has no `--reflink`.
-8. Every route except `/login`, `/setup` and built assets requires a session (hooks.server.ts). New `/api` endpoints are covered automatically; don't add exemptions.
+8. No authentication, by the owner's choice (LAN only; Traefik auth middleware if exposed). A login page existed once and was removed; see git history. Don't re-add one without asking.
 
 ## Commands
 Use **pnpm**, not npm (version pinned in `packageManager`; settings in `pnpm-workspace.yaml`).
@@ -77,7 +71,8 @@ Verified so far: a 100 MB reflink took about 9 ms with no extra data used. Resul
 
 ## Deploy
 GitHub Actions (`.github/workflows/image.yml`) pushes `ghcr.io/mattybalaam/reflink-commander` (amd64 + arm64) on push to `main`. On the NAS: `PUID=$(id -u) PGID=$(id -g) docker compose up -d` (add `--build` to build from source), then open http://<nas>:3080.
-Local reflink testing on a Mac: `test/compose.btrfs.yaml` (privileged, loop-mounted throwaway Btrfs image; see README). Env vars: `BASE_DIR`, `DATA_DIR`, `PORT`, `ORIGIN`, `AUTH_DISABLED`. No credentials in env: login is created at /setup and stored in `DATA_DIR/auth.json`; delete it to reset.
+Local reflink testing on a Mac: `test/compose.btrfs.yaml` (privileged, loop-mounted throwaway Btrfs image; see README).
+Env vars: `BASE_DIR`, `DATA_DIR`, `PORT`. `ORIGIN` isn't needed: there are no form posts, and the JSON API isn't subject to Kit's CSRF origin check.
 
 ## Known gaps / refinement candidates
 - No preview of the destination folder's contents (the sketch only expanded the source).
