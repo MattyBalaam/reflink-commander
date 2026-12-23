@@ -1,4 +1,4 @@
-import type { AppConfig, ConfigResponse, CopyResponse, ListResponse } from './types.ts';
+import type { AppConfig, ConfigResponse, CopyResponse, ListResponse, ScanResponse } from './types.ts';
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
 	const res = await fetch(url, {
@@ -20,6 +20,8 @@ export const api = {
 		request<ListResponse>(`/api/list${path ? `?path=${encodeURIComponent(path)}` : ''}`),
 	copy: (sources: string[], dest: string) =>
 		request<CopyResponse>('/api/copy', { method: 'POST', body: JSON.stringify({ sources, dest }) }),
+	scan: (path: string, includeHidden: boolean) =>
+		request<ScanResponse>('/api/scan', { method: 'POST', body: JSON.stringify({ path, includeHidden }) }),
 	mkdir: (parent: string, name: string) =>
 		request<{ path: string }>('/api/mkdir', {
 			method: 'POST',

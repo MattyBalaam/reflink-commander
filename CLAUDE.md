@@ -28,6 +28,7 @@ src/
     styles.css                  global CSS variables (light/dark)
     server/paths.ts             BASE_DIR/DATA_DIR, resolveSafe(), isInside()  ← security boundary
     server/config.ts            load/save DATA_DIR/config.json (atomic write)
+    server/scan.ts              findUncopied(): source files with no same name+size file under any To folder
     server/reflink.ts           reflinkCopy(): cp -a --reflink=always, skip if target exists
     components/FolderPanel.svelte      From/To list with Configure button
     components/ConfigureDialog.svelte  <dialog> folder picker: add/remove/reorder/mkdir
@@ -38,6 +39,7 @@ src/
     api/list    GET ?path=      directory listing, dirs first
     api/copy    POST            { sources[], dest } → per-item results (sequential)
     api/mkdir   POST            { parent, name }
+    api/scan    POST            { path, includeHidden } → uncopied files (read-only, recursive, no symlinks)
 ```
 
 ## Invariants (keep these)

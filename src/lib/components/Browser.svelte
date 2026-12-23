@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { api, formatDate, formatSize } from '#lib/api.ts';
-	import type { Entry } from '#lib/types.ts';
+	import type { Entry, ScanResponse } from '#lib/types.ts';
 
 	interface Props {
 		/** Configured "from" folder; navigation cannot go above it. */
@@ -21,6 +21,56 @@
 	let showHidden = $state(false);
 	let filter = $state('');
 	let lastClicked = $state<number | null>(null);
+
+	let scan = $state<ScanResponse | null>(null);
+	let scanning = $state(false);
+	let scanErr = $state('');
+	let showList = $state(false);
+
+	/** Uncopied files per row of the current folder (files: 1, folders: how many inside). */
+	const uncopiedHere = $derived.by(() => {
+		const counts = new Map<string, number>();
+		const prefix = current + '/';
+		for (const u of scan?.uncopied ?? []) {
+			if (!u.path.startsWith(prefix)) continue;
+			const child = prefix + u.path.slice(prefix.length).split('/')[0];
+			counts.set(child, (counts.get(child) ?? 0) + 1);
+		}
+		return counts;
+	});
+
+	async function runScan(path = current) {
+		scanning = true;
+		scanErr = '';
+		try {
+			scan = await api.scan(path, showHidden);
+		} catch (e) {
+			scanErr = (e as Error).message;
+		} finally {
+			scanning = false;
+		}
+	}
+
+	function clearScan() {
+		scan = null;
+		scanErr = '';
+		showList = false;
+	}
+
+	function selectUncopiedHere() {
+		selection = visible.filter((e) => uncopiedHere.has(e.path)).map((e) => e.path);
+		lastClicked = null;
+	}
+
+	/** Open the folder holding an uncopied file and select it. */
+	async function reveal(file: string) {
+		await load(file.slice(0, file.lastIndexOf('/')));
+		selection = [file];
+	}
+
+	function relativeTo(base: string, p: string): string {
+		return p.startsWith(base + '/') ? p.slice(base.length + 1) : p;
+	}
 
 	type SortKey = 'name' | 'size' | 'created' | 'mtime';
 	type Sort = { key: SortKey; dir: 1 | -1 };
@@ -110,13 +160,17 @@
 	// Reset to the root whenever a different "from" folder is chosen.
 	$effect(() => {
 		filter = '';
+		untrack(clearScan);
 		load(root);
 	});
 
 	// Reload the current folder when asked (keeps location).
 	$effect(() => {
 		if (!refreshKey) return;
-		untrack(() => current && load(current));
+		untrack(() => {
+			if (current) load(current);
+			if (scan) runScan(scan.path); // a copy just ran: refresh the results
+		});
 	});
 
 	function toggle(entry: Entry, index: number, ev: MouseEvent | KeyboardEvent) {
@@ -155,9 +209,54 @@
 		<div class="tools">
 			<input type="search" placeholder="Filter" bind:value={filter} aria-label="Filter entries" />
 			<label class="check"><input type="checkbox" bind:checked={showHidden} /> Hidden</label>
+			<button
+				onclick={() => runScan()}
+				disabled={scanning || !current}
+				title="List files here (and in subfolders) that have no file with the same name and size in any To folder"
+			>
+				{scanning ? 'Scanning…' : 'Find uncopied'}
+			</button>
 			<button class="ghost" onclick={() => load(current)} aria-label="Refresh">↻</button>
 		</div>
 	</header>
+
+	{#if scanErr}
+		<p class="error pad" role="alert">Scan failed: {scanErr}</p>
+	{/if}
+	{#if scan}
+		<div class={{ scanbar: true, clean: scan.uncopied.length === 0 }} role="status">
+			<div class="scanline">
+				{#if scan.uncopied.length === 0}
+					<span>✓ All {scan.checked} files in <code>{scan.path}</code> are in a To folder.</span>
+				{:else}
+					<span>
+						<strong>{scan.uncopied.length}{scan.truncated ? '+' : ''}</strong> of {scan.checked} files in
+						<code>{scan.path}</code> aren’t in any To folder (by name + size).
+					</span>
+					{#if uncopiedHere.size}
+						<button class="sm" onclick={selectUncopiedHere}>Select here</button>
+					{/if}
+					<button class="sm" onclick={() => (showList = !showList)}>{showList ? 'Hide list' : 'Show list'}</button>
+				{/if}
+				<span class="muted">{scan.ms < 1000 ? `${scan.ms} ms` : `${(scan.ms / 1000).toFixed(1)} s`}</span>
+				<button class="ghost sm" onclick={clearScan} aria-label="Clear scan results">✕</button>
+			</div>
+			{#if scan.unreadable.length}
+				<p class="warn">Couldn’t read {scan.unreadable.length} folder(s), skipped: {scan.unreadable.slice(0, 3).join(', ')}{scan.unreadable.length > 3 ? '…' : ''}</p>
+			{/if}
+			{#if showList && scan.uncopied.length}
+				<ul class="uncopied">
+					{#each scan.uncopied as u (u.path)}
+						<li>
+							<button class="link" onclick={() => reveal(u.path)} title="Show in folder">{relativeTo(scan.path, u.path)}</button>
+							<span class="muted">{formatSize(u.size)}</span>
+						</li>
+					{/each}
+				</ul>
+				{#if scan.truncated}<p class="muted">Showing the first {scan.uncopied.length}.</p>{/if}
+			{/if}
+		</div>
+	{/if}
 
 	{#if err}
 		<p class="error pad" role="alert">{err}</p>
@@ -211,6 +310,9 @@
 								>
 							{:else}
 								<span>{entry.type === 'symlink' ? '🔗' : '📄'} {entry.name}</span>
+							{/if}
+							{#if uncopiedHere.has(entry.path)}
+								<span class="badge">{entry.type === 'dir' ? `${uncopiedHere.get(entry.path)} not copied` : 'not copied'}</span>
 							{/if}
 						</td>
 						<td class="num">{entry.type === 'file' ? formatSize(entry.size) : ''}</td>
@@ -398,5 +500,59 @@
 	}
 	.pad {
 		padding: 0.8rem;
+	}
+	.scanbar {
+		padding: 0.45rem 0.8rem;
+		border-bottom: 1px solid var(--border);
+		background: var(--warn-soft);
+		font-size: 0.85rem;
+	}
+	.scanbar.clean {
+		background: var(--ok-soft);
+	}
+	.scanline {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem;
+	}
+	.scanline > span:first-child {
+		margin-right: auto;
+	}
+	.scanbar p {
+		margin: 0.35rem 0 0;
+	}
+	.warn {
+		color: var(--warn);
+	}
+	.uncopied {
+		list-style: none;
+		margin: 0.4rem 0 0;
+		padding: 0;
+		max-height: 9rem;
+		overflow: auto;
+		font-family: var(--mono);
+		font-size: 0.8rem;
+	}
+	.uncopied li {
+		display: flex;
+		justify-content: space-between;
+		gap: 1rem;
+		padding: 0.1rem 0;
+	}
+	.uncopied .link {
+		text-align: left;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.badge {
+		margin-left: 0.4rem;
+		padding: 0.05rem 0.4rem;
+		border-radius: 999px;
+		background: var(--warn-soft);
+		color: var(--warn);
+		font-size: 0.72rem;
+		font-weight: 600;
 	}
 </style>

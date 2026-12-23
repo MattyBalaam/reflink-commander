@@ -45,3 +45,31 @@ export interface CopyResult {
 export interface CopyResponse {
 	results: CopyResult[];
 }
+
+export interface ScanRequest {
+	/** Folder to check, recursively. */
+	path: string;
+	/** Include dotfiles from the source (destinations are always searched fully). */
+	includeHidden: boolean;
+}
+
+export interface UncopiedFile {
+	path: string;
+	size: number;
+	mtime: number;
+}
+
+export interface ScanResponse {
+	path: string;
+	/** To folders that were searched. */
+	destinations: string[];
+	/** Source files checked. */
+	checked: number;
+	/** Source files with no file of the same name and size anywhere under a destination. */
+	uncopied: UncopiedFile[];
+	/** True if `uncopied` was cut off at the limit. */
+	truncated: boolean;
+	/** Folders that could not be read (skipped). */
+	unreadable: string[];
+	ms: number;
+}
