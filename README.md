@@ -27,6 +27,8 @@ PUID=$(id -u) PGID=$(id -g) docker compose up -d
 # update: docker compose pull && docker compose up -d
 # open http://<nas-ip>:3080
 ```
+The data folder must be writable by the container user. If Docker creates it, it's owned by root and saving settings fails; fix with `sudo chown -R <uid>:<gid> <data folder>` (the app logs this exact command at startup when it's needed).
+
 Or add it as a stack in Dockhand using `compose.yaml`. To build from source instead, clone the repo and use `docker compose up -d --build`.
 
 ## Test reflinks on a Mac

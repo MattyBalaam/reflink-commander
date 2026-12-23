@@ -1,4 +1,6 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { error } from '@sveltejs/kit';
+import { constants } from 'node:fs';
+import { access, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { AppConfig } from '#lib/types.ts';
 import { DATA_DIR } from './paths.ts';
@@ -20,10 +22,34 @@ export async function loadConfig(): Promise<AppConfig> {
 }
 
 export async function saveConfig(config: AppConfig): Promise<void> {
-	await mkdir(DATA_DIR, { recursive: true });
-	const tmp = `${CONFIG_FILE}.${process.pid}.tmp`;
-	await writeFile(tmp, JSON.stringify(config, null, 2) + '\n', 'utf8');
-	await rename(tmp, CONFIG_FILE); // atomic replace
+	try {
+		await mkdir(DATA_DIR, { recursive: true });
+		const tmp = `${CONFIG_FILE}.${process.pid}.tmp`;
+		await writeFile(tmp, JSON.stringify(config, null, 2) + '\n', 'utf8');
+		await rename(tmp, CONFIG_FILE); // atomic replace
+	} catch (e) {
+		const code = (e as NodeJS.ErrnoException).code;
+		if (code === 'EACCES' || code === 'EPERM' || code === 'EROFS') error(500, notWritableMessage());
+		throw e;
+	}
+}
+
+/** Logs a warning at startup if settings can't be saved, so it shows in the container logs. */
+export async function warnIfDataDirNotWritable(): Promise<void> {
+	try {
+		await mkdir(DATA_DIR, { recursive: true });
+		await access(DATA_DIR, constants.W_OK);
+	} catch {
+		console.warn(`[config] ${notWritableMessage()}`);
+	}
+}
+
+function notWritableMessage(): string {
+	const who = typeof process.getuid === 'function' ? `${process.getuid()}:${process.getgid?.()}` : 'the container user';
+	return (
+		`Can't save settings: ${DATA_DIR} isn't writable by ${who}. ` +
+		`On the NAS, chown the folder mounted at ${DATA_DIR} to ${who}, e.g. sudo chown -R ${who} /volume1/docker/reflink-commander/data`
+	);
 }
 
 function isString(v: unknown): v is string {
