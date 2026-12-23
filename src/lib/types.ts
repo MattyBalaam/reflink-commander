@@ -17,6 +17,8 @@ export interface Entry {
 	type: EntryType;
 	size: number;
 	mtime: number;
+	/** Creation (birth) time in ms, or null if the filesystem doesn't report one. */
+	created: number | null;
 }
 
 export interface ListResponse {

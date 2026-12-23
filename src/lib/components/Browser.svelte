@@ -22,8 +22,60 @@
 	let filter = $state('');
 	let lastClicked = $state<number | null>(null);
 
+	type SortKey = 'name' | 'size' | 'created' | 'mtime';
+	type Sort = { key: SortKey; dir: 1 | -1 };
+	const SORT_KEY = 'reflink-commander:sort';
+	const COLUMNS: { key: SortKey; label: string; cls: string }[] = [
+		{ key: 'name', label: 'Name', cls: '' },
+		{ key: 'size', label: 'Size', cls: 'num' },
+		{ key: 'created', label: 'Created', cls: 'date' },
+		{ key: 'mtime', label: 'Modified', cls: 'date' }
+	];
+
+	let sort = $state<Sort>(loadSort());
+
+	function loadSort(): Sort {
+		try {
+			const saved = JSON.parse(localStorage.getItem(SORT_KEY) ?? 'null');
+			if (COLUMNS.some((c) => c.key === saved?.key) && (saved.dir === 1 || saved.dir === -1)) return saved;
+		} catch {
+			/* storage unavailable */
+		}
+		return { key: 'name', dir: 1 };
+	}
+
+	function setSort(key: SortKey) {
+		// Same column flips direction; a new column starts A→Z for names, largest/newest first otherwise.
+		sort = sort.key === key ? { key, dir: sort.dir === 1 ? -1 : 1 } : { key, dir: key === 'name' ? 1 : -1 };
+		lastClicked = null; // shift-click ranges are by position, which just changed
+		try {
+			localStorage.setItem(SORT_KEY, JSON.stringify(sort));
+		} catch {
+			/* storage unavailable */
+		}
+	}
+
+	const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+
+	const sorted = $derived.by(() => {
+		const { key, dir } = sort;
+		const byName = (a: Entry, b: Entry) => collator.compare(a.name, b.name);
+		return entries.toSorted((a, b) => {
+			// Folders stay above files whatever the sort, like Finder.
+			const aDir = a.type === 'dir';
+			if (aDir !== (b.type === 'dir')) return aDir ? -1 : 1;
+			if (key === 'name') return dir * byName(a, b);
+			// Folder sizes are meaningless here, so folders sort by name when sorting by size.
+			if (key === 'size' && aDir) return byName(a, b);
+			const av = key === 'size' ? a.size : a[key];
+			const bv = key === 'size' ? b.size : b[key];
+			if (av === null || bv === null) return av === bv ? byName(a, b) : av === null ? 1 : -1; // unknown last
+			return dir * (av - bv) || byName(a, b);
+		});
+	});
+
 	const visible = $derived(
-		entries.filter(
+		sorted.filter(
 			(e) =>
 				(showHidden || !e.name.startsWith('.')) &&
 				(!filter || e.name.toLowerCase().includes(filter.toLowerCase()))
@@ -118,16 +170,23 @@
 					<th class="sel">
 						<input type="checkbox" checked={allSelected} onchange={toggleAll} aria-label="Select all" />
 					</th>
-					<th>Name</th>
-					<th class="num">Size</th>
-					<th class="date">Modified</th>
+					{#each COLUMNS as col (col.key)}
+						<th
+							class={col.cls}
+							aria-sort={sort.key === col.key ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined}
+						>
+							<button class={{ sort: true, active: sort.key === col.key }} onclick={() => setSort(col.key)}>
+								{col.label}<span class="arrow" aria-hidden="true">{sort.key === col.key ? (sort.dir === 1 ? '▲' : '▼') : ''}</span>
+							</button>
+						</th>
+					{/each}
 				</tr>
 			</thead>
 			<tbody>
 				{#if up}
 					<tr class="up" ondblclick={() => load(up)}>
 						<td></td>
-						<td colspan="3"><button class="link" onclick={() => load(up)}>↰ ..</button></td>
+						<td colspan="4"><button class="link" onclick={() => load(up)}>↰ ..</button></td>
 					</tr>
 				{/if}
 				{#each visible as entry, i (entry.path)}
@@ -155,11 +214,12 @@
 							{/if}
 						</td>
 						<td class="num">{entry.type === 'file' ? formatSize(entry.size) : ''}</td>
+						<td class="date">{entry.created === null ? '—' : formatDate(entry.created)}</td>
 						<td class="date">{formatDate(entry.mtime)}</td>
 					</tr>
 				{:else}
 					{#if !loading}
-						<tr><td colspan="4" class="muted pad">Empty folder</td></tr>
+						<tr><td colspan="5" class="muted pad">Empty folder</td></tr>
 					{/if}
 				{/each}
 			</tbody>
@@ -235,6 +295,9 @@
 		border-collapse: collapse;
 		font-size: 0.9rem;
 	}
+	thead th.num {
+		text-align: right;
+	}
 	thead th {
 		position: sticky;
 		top: 0;
@@ -248,6 +311,33 @@
 		padding: 0.45rem 0.6rem;
 		border-bottom: 1px solid var(--border);
 		z-index: 1;
+	}
+	th.num .sort {
+		flex-direction: row-reverse;
+	}
+	.sort {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.25rem;
+		padding: 0;
+		border: 0;
+		background: none;
+		font: inherit;
+		color: inherit;
+		text-transform: inherit;
+		letter-spacing: inherit;
+	}
+	.sort:hover:not(:disabled) {
+		background: none;
+		color: var(--text);
+	}
+	.sort.active {
+		color: var(--text);
+	}
+	.arrow {
+		display: inline-block;
+		width: 0.7em;
+		font-size: 0.65rem;
 	}
 	td {
 		padding: 0.35rem 0.6rem;

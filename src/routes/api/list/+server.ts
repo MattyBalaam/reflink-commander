@@ -28,7 +28,9 @@ export const GET: RequestHandler = async ({ url }) => {
 							: s.isSymbolicLink()
 								? 'symlink'
 								: 'other';
-					return { name, path: full, type, size: s.size, mtime: s.mtimeMs };
+					// birthtime comes from statx; it is 0 where the filesystem has no creation time.
+					const created = s.birthtimeMs > 0 ? s.birthtimeMs : null;
+					return { name, path: full, type, size: s.size, mtime: s.mtimeMs, created };
 				} catch {
 					return null; // vanished or unreadable
 				}
