@@ -3,7 +3,10 @@
 declare global {
 	namespace App {
 		// interface Error {}
-		// interface Locals {}
+		interface Locals {
+			/** Logged-in username; null when not logged in or when AUTH_DISABLED is set. */
+			user: string | null;
+		}
 		// interface PageData {}
 		// interface PageState {}
 		// interface Platform {}

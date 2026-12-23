@@ -14,9 +14,9 @@ services:
       DATA_DIR: /data
       # Needed by adapter-node behind a proxy or on a non-localhost URL (form/CSRF checks):
       ORIGIN: ${ORIGIN:-http://nas.local:3080}
-      # Optional basic auth; remove both if Traefik already handles auth.
-      AUTH_USER: ${AUTH_USER:-}
-      AUTH_PASS: ${AUTH_PASS:-}
+      # Login is set up in the browser on first run (setup code is in the container logs).
+      # Only if a proxy in front already authenticates (e.g. Traefik + Authelia):
+      # AUTH_DISABLED: "true"
     volumes:
       # ONE mount for the whole volume: reflinks need source and target on the same mount.
       - /volume1:/volume1

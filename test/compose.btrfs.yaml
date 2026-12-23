@@ -17,5 +17,7 @@ services:
       ORIGIN: http://localhost:3080
     volumes:
       - reflink-store:/store
+      - reflink-data:/data # config.json + auth.json; down -v resets the login too
 volumes:
   reflink-store:
+  reflink-data:
