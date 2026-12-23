@@ -46,6 +46,23 @@ export interface CopyResponse {
 	results: CopyResult[];
 }
 
+export type BatchAction = 'copy' | 'move';
+
+export interface PlannedItem {
+	source: string;
+	/** Files inside (1 for a file); symlinks and folders aren't counted. */
+	files: number;
+	/** Total size of those files in bytes. */
+	bytes: number;
+}
+
+/** Streamed as NDJSON (one JSON object per line) when the request accepts application/x-ndjson. */
+export type BatchEvent =
+	| { type: 'plan'; id: string; items: PlannedItem[]; files: number; bytes: number }
+	| { type: 'start'; index: number }
+	| { type: 'result'; index: number; result: CopyResult }
+	| { type: 'end'; cancelled: boolean };
+
 export interface ScanRequest {
 	/** Folder to check, recursively. */
 	path: string;

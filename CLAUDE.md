@@ -30,9 +30,11 @@ src/
     server/config.ts            load/save DATA_DIR/config.json (atomic write)
     server/scan.ts              findUncopied(): source files with no same name+size file under any To folder
     server/move.ts              moveItem(): mv --no-copy …; on EXDEV reflinkCopy → compareTrees → rm -rf --one-file-system
+    server/batch.ts             handleBatch(): shared copy/move runner; NDJSON progress stream (plan/start/result/end) or JSON; stopBatch(id)
     server/reflink.ts           reflinkCopy(): cp -a --reflink=always, skip if target exists
     components/FolderPanel.svelte      From/To list with Configure button
     components/ConfigureDialog.svelte  <dialog> folder picker: add/remove/reorder/mkdir
+    components/ProgressDialog.svelte   modal for a running copy/move: live stats, results, Stop after current item
     components/Browser.svelte          expanded "from" folder: select, shift-range, filter, hidden
   routes/
     +page.svelte                orchestrates panels, action bar, results log
@@ -41,6 +43,7 @@ src/
     api/copy    POST            { sources[], dest } → per-item results (sequential)
     api/mkdir   POST            { parent, name }
     api/move    POST            { sources[], dest } → per-item results; sources via resolveSafeEntry (links move as links)
+    api/stop    POST            { id } → stop a streamed batch after its current item
     api/scan    POST            { path, includeHidden } → uncopied files (read-only, recursive, no symlinks)
 ```
 
@@ -82,7 +85,7 @@ Env vars: `BASE_DIR`, `DATA_DIR`, `PORT`. `ORIGIN` isn't needed: there are no fo
 ## Known gaps / refinement candidates
 - No preview of the destination folder's contents (the sketch only expanded the source).
 - Selection clears after a copy, because the browser reloads.
-- Copies are sequential with no progress indicator or cancel. Large folder trees are fast for reflinks but give no feedback while running.
+- Progress is per item: one big folder is a single `cp`, so there's no progress inside it. Stop takes effect after the current item.
 - No keyboard navigation (arrow keys, Space to select, Enter to open, F5 to copy).
 - Failed folder copies can leave partial trees; the UI only reports it, with no cleanup.
 - Move exists (confirmed in a dialog; rename, or reflink copy + delete across subvolumes). No rename-in-place or delete, on purpose. Discuss before adding destructive operations.

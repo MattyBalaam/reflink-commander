@@ -1,4 +1,4 @@
-import type { AppConfig, ConfigResponse, CopyResponse, ListResponse, ScanResponse } from './types.ts';
+import type { AppConfig, BatchAction, BatchEvent, ConfigResponse, ListResponse, ScanResponse } from './types.ts';
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
 	const res = await fetch(url, {
@@ -18,10 +18,6 @@ export const api = {
 		request<ConfigResponse>('/api/config', { method: 'PUT', body: JSON.stringify(c) }),
 	list: (path?: string) =>
 		request<ListResponse>(`/api/list${path ? `?path=${encodeURIComponent(path)}` : ''}`),
-	copy: (sources: string[], dest: string) =>
-		request<CopyResponse>('/api/copy', { method: 'POST', body: JSON.stringify({ sources, dest }) }),
-	move: (sources: string[], dest: string) =>
-		request<CopyResponse>('/api/move', { method: 'POST', body: JSON.stringify({ sources, dest }) }),
 	scan: (path: string, includeHidden: boolean) =>
 		request<ScanResponse>('/api/scan', { method: 'POST', body: JSON.stringify({ path, includeHidden }) }),
 	mkdir: (parent: string, name: string) =>
@@ -30,6 +26,49 @@ export const api = {
 			body: JSON.stringify({ parent, name })
 		})
 };
+
+/**
+ * Runs a copy or move with live progress: calls onEvent for each streamed BatchEvent.
+ * Aborting `signal` disconnects; the server finishes the current item and stops.
+ */
+export async function runBatch(
+	action: BatchAction,
+	sources: string[],
+	dest: string,
+	onEvent: (event: BatchEvent) => void,
+	signal?: AbortSignal
+): Promise<void> {
+	const res = await fetch(`/api/${action}`, {
+		method: 'POST',
+		headers: { 'content-type': 'application/json', accept: 'application/x-ndjson' },
+		body: JSON.stringify({ sources, dest }),
+		signal
+	});
+	if (!res.ok || !res.body) {
+		const body = await res.json().catch(() => null);
+		throw new Error(body?.message ?? `${res.status} ${res.statusText}`);
+	}
+	const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+	let buffer = '';
+	for (;;) {
+		const { value, done } = await reader.read();
+		if (done) break;
+		buffer += value;
+		let nl: number;
+		while ((nl = buffer.indexOf('\n')) >= 0) {
+			const line = buffer.slice(0, nl).trim();
+			buffer = buffer.slice(nl + 1);
+			if (line) onEvent(JSON.parse(line) as BatchEvent);
+		}
+	}
+}
+
+export function formatDuration(ms: number): string {
+	if (ms < 1000) return `${Math.round(ms)} ms`;
+	const s = ms / 1000;
+	if (s < 60) return `${s.toFixed(1)} s`;
+	return `${Math.floor(s / 60)} m ${Math.round(s % 60)} s`;
+}
 
 export function formatSize(bytes: number): string {
 	if (bytes < 1024) return `${bytes} B`;

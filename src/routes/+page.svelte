@@ -3,7 +3,8 @@
 	import Browser from '#lib/components/Browser.svelte';
 	import ConfigureDialog from '#lib/components/ConfigureDialog.svelte';
 	import FolderPanel from '#lib/components/FolderPanel.svelte';
-	import type { ConfigResponse, CopyResult } from '#lib/types.ts';
+	import ProgressDialog from '#lib/components/ProgressDialog.svelte';
+	import type { BatchAction, ConfigResponse, CopyResult } from '#lib/types.ts';
 
 	let config = $state<ConfigResponse | null>(null);
 	let loadError = $state('');
@@ -11,7 +12,7 @@
 	let to = $state<string | null>(null);
 	let selection = $state<string[]>([]);
 	let configuring = $state<'from' | 'to' | null>(null);
-	let busy = $state<'copy' | 'move' | null>(null);
+
 	let results = $state<CopyResult[]>([]);
 	let refreshKey = $state(0);
 
@@ -69,25 +70,22 @@
 	}
 
 	function confirmMove() {
+		const move = pendingMove;
 		moveDialog?.close();
-		if (pendingMove) run('move', pendingMove.items, pendingMove.dest);
+		if (move) job = { action: 'move', ...move };
 	}
 
 	function copy() {
-		if (to && selection.length) run('copy', $state.snapshot(selection), to);
+		if (to && selection.length) job = { action: 'copy', items: $state.snapshot(selection), dest: to };
 	}
 
-	async function run(action: 'copy' | 'move', items: string[], dest: string) {
-		busy = action;
-		try {
-			const res = await (action === 'copy' ? api.copy(items, dest) : api.move(items, dest));
-			results = [...res.results, ...results].slice(0, 200);
-			refreshKey++;
-		} catch (e) {
-			results = [{ source: '', target: dest, status: 'failed', message: (e as Error).message, ms: 0 }, ...results];
-		} finally {
-			busy = null;
-		}
+	/** The running copy or move; ProgressDialog shows it and reports back when closed. */
+	let job = $state<{ action: BatchAction; items: string[]; dest: string } | null>(null);
+
+	function jobClosed(done: CopyResult[]) {
+		job = null;
+		results = [...done.toReversed(), ...results].slice(0, 200);
+		refreshKey++;
 	}
 
 	const sameFolder = $derived(!!from && !!to && from === to);
@@ -145,20 +143,18 @@
 			<button
 				class="move"
 				onclick={askMove}
-				disabled={!!busy || !to || !from || selection.length === 0}
+				disabled={!!job || !to || !from || selection.length === 0}
 				title="Moves the selected items. Across shared folders: reflink copy, check, then remove the originals."
 			>
-				{busy === 'move' ? 'Moving…' : 'Move'}
+				Move
 			</button>
 			<button
 				class="primary"
 				onclick={copy}
-				disabled={!!busy || !to || !from || selection.length === 0}
+				disabled={!!job || !to || !from || selection.length === 0}
 				title="cp -a --reflink=always"
 			>
-				{busy === 'copy'
-					? 'Copying…'
-					: selection.length
+				{selection.length
 						? `Reflink copy ${selection.length} ${selection.length === 1 ? 'item' : 'items'}`
 						: 'Reflink copy'}
 			</button>
@@ -215,6 +211,10 @@
 		</div>
 	{/if}
 </dialog>
+
+{#if job}
+	<ProgressDialog action={job.action} items={job.items} dest={job.dest} onclose={jobClosed} />
+{/if}
 
 {#if configuring && config}
 	<ConfigureDialog
