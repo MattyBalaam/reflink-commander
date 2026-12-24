@@ -1,15 +1,17 @@
 import { error, json } from '@sveltejs/kit';
 import { randomUUID } from 'node:crypto';
-import { lstat, readdir } from 'node:fs/promises';
-import path from 'node:path';
 import type { BatchAction, BatchEvent, CopyRequest, CopyResponse, CopyResult, PlannedItem } from '#lib/types.ts';
-import { loadConfig } from './config.ts';
+import { recordMove } from './history.ts';
+import { exclusive } from './lock.ts';
+import { measure } from './measure.ts';
 import { moveItem } from './move.ts';
+import { protectedFolders } from './rules.ts';
 import { resolveSafe, resolveSafeDir, resolveSafeEntry } from './paths.ts';
 import { reflinkCopy } from './reflink.ts';
 
 /**
- * Shared handler for /api/copy and /api/move. Items run one at a time.
+ * Shared handler for /api/copy and /api/move. Items run one at a time, also across requests and
+ * watch rules (see lock.ts). Every move result is recorded in the history database.
  * - Accept: application/x-ndjson → streams BatchEvents (plan, start/result per item, end).
  *   POST /api/stop { id } (id from the plan event) or a client disconnect stops it: the current
  *   item finishes and its result is still sent, the rest are not started.
@@ -26,7 +28,7 @@ export async function handleBatch(request: Request, action: BatchAction): Promis
 
 	if (!(request.headers.get('accept') ?? '').includes('application/x-ndjson')) {
 		const results: CopyResult[] = [];
-		for (const source of raw) results.push(await runItem(source));
+		for (const source of raw) results.push(await runItem(await measure(source)));
 		return json({ results } satisfies CopyResponse);
 	}
 
@@ -51,7 +53,7 @@ export async function handleBatch(request: Request, action: BatchAction): Promis
 				});
 				for (let index = 0; index < raw.length && !cancelled && !job.stopped; index++) {
 					send({ type: 'start', index });
-					send({ type: 'result', index, result: await runItem(raw[index]) });
+					send({ type: 'result', index, result: await runItem(items[index]) });
 				}
 				send({ type: 'end', cancelled: cancelled || job.stopped });
 			} catch (e) {
@@ -82,22 +84,22 @@ export function stopBatch(id: string): boolean {
 }
 
 function copyRunner(dest: string) {
-	return async (raw: string): Promise<CopyResult> => {
-		const source = await resolveSafe(raw).catch(failed(raw));
-		return typeof source === 'string' ? reflinkCopy(source, dest) : source;
-	};
+	return ({ source: raw }: PlannedItem): Promise<CopyResult> =>
+		exclusive(async () => {
+			const source = await resolveSafe(raw).catch(failed(raw));
+			return typeof source === 'string' ? reflinkCopy(source, dest) : source;
+		});
 }
 
 async function moveRunner(dest: string) {
-	const config = await loadConfig();
-	const real = async (list: string[]) =>
-		(await Promise.all(list.map((p) => resolveSafe(p).catch(() => null)))).filter((p): p is string => p !== null);
-	const fromFolders = await real(config.fromFolders);
-	const configured = [...fromFolders, ...(await real(config.toFolders))];
-	return async (raw: string): Promise<CopyResult> => {
-		const source = await resolveSafeEntry(raw).catch(failed(raw)); // a symlink moves as a link
-		return typeof source === 'string' ? moveItem(source, dest, fromFolders, configured) : source;
-	};
+	const { fromFolders, all } = await protectedFolders();
+	return (item: PlannedItem): Promise<CopyResult> =>
+		exclusive(async () => {
+			const source = await resolveSafeEntry(item.source).catch(failed(item.source)); // a symlink moves as a link
+			const result = typeof source === 'string' ? await moveItem(source, dest, fromFolders, all) : source;
+			recordMove({ result, files: item.files, bytes: item.bytes });
+			return result;
+		});
 }
 
 function failed(raw: string) {
@@ -108,29 +110,4 @@ function failed(raw: string) {
 		message: (e as { body?: { message?: string } }).body?.message ?? 'Invalid source',
 		ms: 0
 	});
-}
-
-/** Counts files and bytes under a source, without following symlinks. Errors count as empty. */
-async function measure(raw: string): Promise<PlannedItem> {
-	const item: PlannedItem = { source: raw, files: 0, bytes: 0 };
-	let root: string;
-	try {
-		root = await resolveSafeEntry(raw);
-	} catch {
-		return item;
-	}
-	const stack = [root];
-	while (stack.length) {
-		const p = stack.pop()!;
-		const s = await lstat(p).catch(() => null);
-		if (!s) continue;
-		if (s.isFile()) {
-			item.files++;
-			item.bytes += s.size;
-		} else if (s.isDirectory()) {
-			const names = await readdir(p).catch(() => [] as string[]);
-			for (const n of names) stack.push(path.join(p, n));
-		}
-	}
-	return item;
 }

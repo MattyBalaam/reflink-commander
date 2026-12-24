@@ -63,6 +63,55 @@ export type BatchEvent =
 	| { type: 'result'; index: number; result: CopyResult }
 	| { type: 'end'; cancelled: boolean };
 
+export interface RuleInput {
+	/** Folder to watch: a From folder or a folder inside one. */
+	watch: string;
+	/** Where copies go: a To folder or a folder inside one. */
+	dest: string;
+	/** Name filter with * and ?, comma-separated. Empty matches everything. */
+	pattern: string;
+	/** An item is only processed once nothing in it has changed for this long. */
+	settleMinutes: number;
+}
+
+export interface Rule extends RuleInput {
+	id: string;
+	enabled: boolean;
+}
+
+export interface RuleStatus extends Rule {
+	/** Why the rule can't run at the moment, e.g. a folder was removed. */
+	problem: string | null;
+	/** Latest history entry for this rule. */
+	last: HistoryEntry | null;
+}
+
+/** ready: will be processed next. waiting: still changing or unfinished. blocked: needs attention. */
+export type RuleItemState = 'ready' | 'waiting' | 'blocked';
+
+export interface RuleItem extends PlannedItem {
+	state: RuleItemState;
+	isDir: boolean;
+	reason?: string;
+}
+
+export interface HistoryEntry {
+	id: number;
+	/** ms since epoch */
+	at: number;
+	source: string;
+	/** Where the item (or, for rules, its copy) went. */
+	target: string;
+	/** Rules only: where the original was put. */
+	archived: string | null;
+	status: CopyStatus;
+	message: string | null;
+	files: number;
+	bytes: number;
+	/** null for a manual move. */
+	ruleId: string | null;
+}
+
 export interface ScanRequest {
 	/** Folder to check, recursively. */
 	path: string;

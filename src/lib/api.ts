@@ -1,4 +1,15 @@
-import type { AppConfig, BatchAction, BatchEvent, ConfigResponse, ListResponse, ScanResponse } from './types.ts';
+import type {
+	AppConfig,
+	BatchAction,
+	BatchEvent,
+	ConfigResponse,
+	ListResponse,
+	Rule,
+	RuleInput,
+	RuleItem,
+	RuleStatus,
+	ScanResponse
+} from './types.ts';
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
 	const res = await fetch(url, {
@@ -20,6 +31,13 @@ export const api = {
 		request<ListResponse>(`/api/list${path ? `?path=${encodeURIComponent(path)}` : ''}`),
 	scan: (path: string, includeHidden: boolean) =>
 		request<ScanResponse>('/api/scan', { method: 'POST', body: JSON.stringify({ path, includeHidden }) }),
+	rules: () => request<RuleStatus[]>('/api/rules'),
+	previewRule: (rule: RuleInput) =>
+		request<RuleItem[]>('/api/rules/preview', { method: 'POST', body: JSON.stringify(rule) }),
+	addRule: (rule: RuleInput) => request<Rule>('/api/rules', { method: 'POST', body: JSON.stringify(rule) }),
+	setRuleEnabled: (id: string, enabled: boolean) =>
+		request<{ ok: true }>(`/api/rules/${id}`, { method: 'PATCH', body: JSON.stringify({ enabled }) }),
+	deleteRule: (id: string) => request<{ ok: true }>(`/api/rules/${id}`, { method: 'DELETE' }),
 	mkdir: (parent: string, name: string) =>
 		request<{ path: string }>('/api/mkdir', {
 			method: 'POST',

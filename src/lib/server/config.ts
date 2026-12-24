@@ -22,11 +22,16 @@ export async function loadConfig(): Promise<AppConfig> {
 }
 
 export async function saveConfig(config: AppConfig): Promise<void> {
+	await writeJson(CONFIG_FILE, config);
+}
+
+/** Writes a settings file under DATA_DIR atomically. */
+export async function writeJson(file: string, value: unknown): Promise<void> {
 	try {
 		await mkdir(DATA_DIR, { recursive: true });
-		const tmp = `${CONFIG_FILE}.${process.pid}.tmp`;
-		await writeFile(tmp, JSON.stringify(config, null, 2) + '\n', 'utf8');
-		await rename(tmp, CONFIG_FILE); // atomic replace
+		const tmp = `${file}.${process.pid}.tmp`;
+		await writeFile(tmp, JSON.stringify(value, null, 2) + '\n', 'utf8');
+		await rename(tmp, file); // atomic replace
 	} catch (e) {
 		const code = (e as NodeJS.ErrnoException).code;
 		if (code === 'EACCES' || code === 'EPERM' || code === 'EROFS') error(500, notWritableMessage());

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import type { CopyResult } from '#lib/types.ts';
 import { isInside } from './paths.ts';
-import { reflinkCopy } from './reflink.ts';
+import { exists, reflinkCopy } from './reflink.ts';
 
 const run = promisify(execFile);
 
@@ -78,7 +78,7 @@ async function moveAcrossSubvolumes(source: string, destDir: string, target: str
 }
 
 /** Returns a description of the first difference between two trees, or null if they match. */
-async function compareTrees(a: string, b: string): Promise<string | null> {
+export async function compareTrees(a: string, b: string): Promise<string | null> {
 	const stack: string[] = [''];
 	while (stack.length) {
 		const rel = stack.pop()!;
@@ -102,13 +102,4 @@ async function compareTrees(a: string, b: string): Promise<string | null> {
 		}
 	}
 	return null;
-}
-
-async function exists(p: string): Promise<boolean> {
-	try {
-		await lstat(p);
-		return true;
-	} catch {
-		return false;
-	}
 }

@@ -4,6 +4,7 @@
 	import ConfigureDialog from '#lib/components/ConfigureDialog.svelte';
 	import FolderPanel from '#lib/components/FolderPanel.svelte';
 	import ProgressDialog from '#lib/components/ProgressDialog.svelte';
+	import RulesDialog from '#lib/components/RulesDialog.svelte';
 	import type { BatchAction, ConfigResponse, CopyResult } from '#lib/types.ts';
 
 	let config = $state<ConfigResponse | null>(null);
@@ -12,6 +13,8 @@
 	let to = $state<string | null>(null);
 	let selection = $state<string[]>([]);
 	let configuring = $state<'from' | 'to' | null>(null);
+
+	let showRules = $state(false);
 
 	let results = $state<CopyResult[]>([]);
 	let refreshKey = $state(0);
@@ -104,7 +107,8 @@
 <main>
 	<div class="titlebar">
 		<h1>Reflink Commander</h1>
-		{#if config}<span class="base">base: <code>{config.baseDir}</code></span>{/if}
+		{#if config}<span class="base">base: <code>{config.baseDir}</code></span>
+			<button class="rules sm" onclick={() => (showRules = true)}>Watch rules</button>{/if}
 	</div>
 
 	{#if loadError}
@@ -216,6 +220,10 @@
 	<ProgressDialog action={job.action} items={job.items} dest={job.dest} onclose={jobClosed} />
 {/if}
 
+{#if showRules && config}
+	<RulesDialog fromFolders={config.fromFolders} toFolders={config.toFolders} onclose={() => (showRules = false)} />
+{/if}
+
 {#if configuring && config}
 	<ConfigureDialog
 		title={configuring === 'from' ? 'Configure “From” folders' : 'Configure “To” folders'}
@@ -250,6 +258,9 @@
 	.base {
 		color: var(--muted);
 		font-size: 0.85rem;
+	}
+	.rules {
+		margin-left: auto;
 	}
 	.panels {
 		display: grid;

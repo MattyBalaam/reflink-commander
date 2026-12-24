@@ -16,8 +16,8 @@ Small SvelteKit web app for the UGREEN NAS (UGOS, Btrfs). It copies files and fo
 
 ## Stack
 - SvelteKit 3 + Svelte 5 (runes), `@sveltejs/adapter-node`
-- No database: config lives in `DATA_DIR/config.json`
-- Plain JSON endpoints under `/api` (config, list, copy, mkdir)
+- Settings in `DATA_DIR/config.json` and `rules.json`; move history in `DATA_DIR/history.db` (SQLite, built into Node)
+- Plain JSON endpoints under `/api` (config, list, copy, move, rules, mkdir)
 
 ## Run on the NAS
 GitHub Actions publishes `ghcr.io/mattybalaam/reflink-commander` (amd64 + arm64) on every push to `main`.
@@ -43,7 +43,7 @@ docker compose -f test/compose.btrfs.yaml down -v         # -v deletes the Btrfs
 | Var | Default | Purpose |
 |---|---|---|
 | `BASE_DIR` | `/volume1` | Every path must resolve inside this, symlinks included |
-| `DATA_DIR` | `/data` | Where `config.json` is stored |
+| `DATA_DIR` | `/data` | Where settings, rules and move history are stored |
 | `PORT` | `3000` | HTTP port inside the container |
 
 ## Behaviour
@@ -51,14 +51,16 @@ docker compose -f test/compose.btrfs.yaml down -v         # -v deletes the Btrfs
 - **Existing target:** skipped, never overwritten.
 - **Destination inside the source:** refused.
 - **Non-CoW destination** (another filesystem, or a mismatched NOCOW attribute): fails with cp's error, e.g. `Invalid cross-device link`.
-- **Folders:** a failed folder copy can leave a partial tree. The result line says so.
+- **Failed copies:** copies are made under a temporary hidden name and renamed when complete, so a failure leaves no partial target.
 - **Move:** after a confirmation, renames the selected items into the destination. Between shared folders (separate Btrfs subvolumes, where renaming isn't possible) it makes a reflink copy, checks the copy matches (entries, sizes, link targets), then deletes the original; if any step fails the original is kept. Never overwrites, never makes a normal copy, and only moves items inside a From folder (never a configured folder itself).
+- **Watch rules:** a rule checks a folder every minute. Each file or folder directly inside it is reflink-copied to the destination (folders whole) once unchanged for a set time (5 minutes by default), and the original is then put in `- moved files` inside the watched folder. That folder is created when needed and never watched. A preview lists what will be processed before a rule is switched on. Hidden files, symlinks and unfinished downloads (`.part`, `.crdownload`, …) are left alone, and existing targets are never overwritten.
+- **History:** every move, manual or by a rule, is logged in `history.db`: when, from, to, size, file count and result.
 - **Progress:** copies and moves open a dialog with live progress (items, files, data, elapsed, speed, per-item results). **Stop after current item** lets the running item finish and skips the rest. Progress is per item, so a single large folder shows as one step.
 - **Find uncopied:** lists files in the current folder (and subfolders) that have no file with the same **name and size** anywhere under any To folder. Moved copies count; renamed ones don't. A To folder inside the source is skipped. Read-only.
 
 ## Notes
 - Keep a **single** bind mount (`/volume1:/volume1`). Reflinks between two separate bind mounts can fail with `EXDEV`.
-- **There is no login.** Anyone who can reach the port can browse and copy anything under `BASE_DIR` (it never deletes or overwrites). Keep it on the LAN; if you publish it through Traefik, put an auth middleware (basic auth, Authelia, etc.) in front.
+- **There is no login.** Anyone who can reach the port can browse, copy and move files under `BASE_DIR`, and set up watch rules that keep running. Keep it on the LAN; if you publish it through Traefik, put an auth middleware (basic auth, Authelia, etc.) in front.
 
 ## Develop
 ```sh

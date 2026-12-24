@@ -30,11 +30,17 @@ src/
     server/config.ts            load/save DATA_DIR/config.json (atomic write)
     server/scan.ts              findUncopied(): source files with no same name+size file under any To folder
     server/move.ts              moveItem(): mv --no-copy …; on EXDEV reflinkCopy → compareTrees → rm -rf --one-file-system
+    server/rules.ts             DATA_DIR/rules.json CRUD, validateRule(), matchesPattern(), protectedFolders()
+    server/watcher.ts           scanRule() (read-only), processItem(), 60 s polling started from hooks.server.ts init
+    server/history.ts           DATA_DIR/history.db via node:sqlite; recordMove() (never throws), lastForRule()
+    server/lock.ts              exclusive(): one copy/move at a time across batches and rules
+    server/measure.ts           measure(): files + bytes under an item
     server/batch.ts             handleBatch(): shared copy/move runner; NDJSON progress stream (plan/start/result/end) or JSON; stopBatch(id)
     server/reflink.ts           reflinkCopy(): cp -a --reflink=always, skip if target exists
     components/FolderPanel.svelte      From/To list with Configure button
     components/ConfigureDialog.svelte  <dialog> folder picker: add/remove/reorder/mkdir
     components/ProgressDialog.svelte   modal for a running copy/move: live stats, results, Stop after current item
+    components/RulesDialog.svelte      watch rules: list, add, preview + confirm before switching on
     components/Browser.svelte          expanded "from" folder: select, shift-range, filter, hidden
   routes/
     +page.svelte                orchestrates panels, action bar, results log
@@ -44,6 +50,9 @@ src/
     api/mkdir   POST            { parent, name }
     api/move    POST            { sources[], dest } → per-item results; sources via resolveSafeEntry (links move as links)
     api/stop    POST            { id } → stop a streamed batch after its current item
+    api/rules   GET/POST        list (with problem + last history entry) / create, switched on
+    api/rules/preview POST      what a rule would act on now (read-only)
+    api/rules/[id] PATCH/DELETE { enabled } / delete the rule (files and history stay)
     api/scan    POST            { path, includeHidden } → uncopied files (read-only, recursive, no symlinks)
 ```
 
@@ -56,7 +65,10 @@ src/
 6. Keep one bind mount (`/volume1:/volume1`). Reflinks across separate mounts can fail with EXDEV.
 7. The runtime image must have GNU coreutils (Debian base). BusyBox `cp` has no `--reflink`.
 8. Move: only items strictly inside a From folder; never one that is or contains a configured folder; never overwrites. Cross-subvolume = reflink copy + tree check + delete; the original is deleted only after both succeed, never after a failure.
-9. No authentication, by the owner's choice (LAN only; Traefik auth middleware if exposed). A login page existed once and was removed; see git history. Don't re-add one without asking.
+9. Watch rules copy, they don't move: reflink copy → tree check → original renamed into `<watched folder>/- moved files` (`ARCHIVE_NAME`). That folder is never scanned. Nothing is deleted or overwritten (only if `- moved files` is its own subvolume does the move step fall back to invariant 8). Watch must be in/under a From folder, destination in/under a To folder; re-validated every run. The UI always previews before switching a rule on.
+10. Items count as settled by **ctime**, not mtime (copy tools backdate mtime).
+11. Every move, manual or by rule, goes through `recordMove()`. A logging failure must not fail the move.
+12. No authentication, by the owner's choice (LAN only; Traefik auth middleware if exposed). A login page existed once and was removed; see git history. Don't re-add one without asking.
 
 ## Commands
 Use **pnpm**, not npm (version pinned in `packageManager`; settings in `pnpm-workspace.yaml`).
@@ -87,9 +99,10 @@ Env vars: `BASE_DIR`, `DATA_DIR`, `PORT`. `ORIGIN` isn't needed: there are no fo
 - Selection clears after a copy, because the browser reloads.
 - Progress is per item: one big folder is a single `cp`, so there's no progress inside it. Stop takes effect after the current item.
 - No keyboard navigation (arrow keys, Space to select, Enter to open, F5 to copy).
-- Failed folder copies can leave partial trees; the UI only reports it, with no cleanup.
+- Copies go to a hidden `.reflink-commander-<uuid>.tmp` beside the target, then get renamed. If the container is killed mid-copy, that temp item stays behind and needs deleting by hand.
+- History has no viewer yet (planned: a table of what moved and when). Folders are one row each, with a file count. Manual copies aren't logged.
+- Rules can't be edited: delete and re-create. A download that stalls under its final name for longer than the wait is treated as finished.
 - Move exists (confirmed in a dialog; rename, or reflink copy + delete across subvolumes). No rename-in-place or delete, on purpose. Discuss before adding destructive operations.
-- A failed copy (e.g. EXDEV) leaves a 0-byte target, so a retry reports `skipped` instead of the real error.
 
 ## Style
 - Svelte 5 runes (`$state`, `$derived`, `$effect`, `$props`, `$bindable`). Use `untrack` where an effect should not re-run.
