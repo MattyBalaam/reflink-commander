@@ -5,19 +5,30 @@
 	interface Props {
 		/** Change to check again straight away, e.g. after a manual move. */
 		refreshKey: number;
+		/** Something was moved since the last check. Not called for moves from before the page opened. */
+		onmoved: () => void;
 	}
 
-	let { refreshKey }: Props = $props();
+	let { refreshKey, onmoved }: Props = $props();
 
 	let notice = $state<MoveNotice | null>(null);
 	const latest = $derived(notice?.latest);
 	let err = $state('');
 	let clearing = $state(false);
+	/** Latest move already reported (0: none yet), or null before the first check. */
+	let seen: number | null = null;
+
+	function update(next: MoveNotice) {
+		notice = next;
+		const id = next.latest?.id;
+		if (seen !== null && id && id !== seen) onmoved();
+		seen = id ?? seen ?? 0;
+	}
 
 	async function load() {
 		if (clearing) return;
 		const next = await api.moveNotice().catch(() => null); // tries again on the next poll
-		if (next && !clearing) notice = next;
+		if (next && !clearing) update(next);
 	}
 
 	$effect(() => {
@@ -35,7 +46,7 @@
 		clearing = true;
 		err = '';
 		try {
-			notice = await api.clearMoveNotice(upTo);
+			update(await api.clearMoveNotice(upTo));
 		} catch (e) {
 			err = (e as Error).message;
 		} finally {

@@ -14,8 +14,14 @@
 
 	$effect(() => {
 		const request = new AbortController();
-		load(query, request.signal);
-		return () => request.abort(); // a newer query replaces this one
+		const q = query;
+		load(q, request.signal);
+		// New moves only show on the first page; later pages stay put while being read.
+		const timer = q.page === 1 ? setInterval(() => refresh(q, request.signal), 30_000) : undefined;
+		return () => {
+			clearInterval(timer);
+			request.abort(); // a newer query replaces this one
+		};
 	});
 
 	async function load(q: HistoryQuery, signal: AbortSignal) {
@@ -30,6 +36,14 @@
 			err = (e as Error).message;
 		}
 		loading = false;
+	}
+
+	/** Background update: no loading state, and a failure leaves the page as it is. */
+	async function refresh(q: HistoryQuery, signal: AbortSignal) {
+		const next = await api.history(q, signal).catch(() => null);
+		if (!next || signal.aborted) return;
+		data = next;
+		err = '';
 	}
 
 	/** Changing a filter goes back to the first page. */

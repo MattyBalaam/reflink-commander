@@ -19,6 +19,8 @@
 
 	let results = $state<CopyResult[]>([]);
 	let refreshKey = $state(0);
+	/** Bumped when something was moved, maybe by a watch rule or in another browser. */
+	let movedKey = $state(0);
 
 	const STORAGE_KEY = 'reflink-commander:last';
 
@@ -113,7 +115,7 @@
 			<a class="button sm" href="/history">History</a>{/if}
 	</div>
 
-	<MovedNotice {refreshKey} />
+	<MovedNotice {refreshKey} onmoved={() => movedKey++} />
 
 	{#if loadError}
 		<p class="error" role="alert">Could not load configuration: {loadError}</p>
@@ -169,7 +171,7 @@
 		</div>
 
 		{#if from}
-			<Browser root={from} bind:selection {refreshKey} />
+			<Browser root={from} bind:selection {refreshKey} {movedKey} />
 		{:else}
 			<section class="placeholder">Select or configure a <strong>From</strong> folder to see its contents.</section>
 		{/if}

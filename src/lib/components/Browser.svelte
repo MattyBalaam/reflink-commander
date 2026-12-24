@@ -10,9 +10,11 @@
 		selection: string[];
 		/** Bump to force a reload (e.g. after a copy). */
 		refreshKey?: number;
+		/** Bump when the folder may have changed: reloads quietly once nothing is selected. */
+		movedKey?: number;
 	}
 
-	let { root, selection = $bindable([]), refreshKey = 0 }: Props = $props();
+	let { root, selection = $bindable([]), refreshKey = 0, movedKey = 0 }: Props = $props();
 
 	let current = $state('');
 	let entries = $state<Entry[]>([]);
@@ -189,6 +191,24 @@
 			if (current) load(current);
 			if (scan) runScan(scan.path); // a copy just ran: refresh the results
 		});
+	});
+
+	// Unlike refreshKey, never touches a selection or repeats a scan.
+	let movedSeen = 0;
+	$effect(() => {
+		if (movedKey === movedSeen || selection.length || loading) return;
+		const key = movedKey;
+		let stale = false;
+		api.list(current).then(
+			(res) => {
+				if (stale) return; // selected something or went elsewhere meanwhile
+				entries = res.entries;
+				lastClicked = null; // shift-click ranges are by position
+				movedSeen = key;
+			},
+			() => {} // keep showing the old list; ↻ reports errors
+		);
+		return () => (stale = true);
 	});
 
 	function toggle(entry: Entry, index: number, ev: MouseEvent | KeyboardEvent) {

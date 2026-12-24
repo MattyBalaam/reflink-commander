@@ -42,11 +42,11 @@ src/
     components/ConfigureDialog.svelte  <dialog> folder picker: add/remove/reorder/mkdir
     components/ProgressDialog.svelte   modal for a running copy/move: live stats, results, Stop after current item
     components/RulesDialog.svelte      watch rules: list, add, preview + confirm before switching on
-    components/MovedNotice.svelte      main page: items moved since last cleared; polls every 30 s
+    components/MovedNotice.svelte      main page: items moved since last cleared; polls every 30 s; a new move also reloads Browser quietly (movedKey), once nothing is selected
     components/Browser.svelte          expanded "from" folder: select, shift-range, filter, hidden
   routes/
     +page.svelte                orchestrates panels, action bar, results log
-    history/+page.svelte        move history: search, filters, paging; rows become cards under 900px
+    history/+page.svelte        move history: search, filters, paging; rows become cards under 900px; page 1 refreshes every 30 s
     api/config  GET/PUT         { fromFolders, toFolders } (+ baseDir, missing)
     api/list    GET ?path=      directory listing, dirs first
     api/copy    POST            { sources[], dest } → per-item results (sequential)
