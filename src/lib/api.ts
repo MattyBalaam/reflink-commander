@@ -3,7 +3,10 @@ import type {
 	BatchAction,
 	BatchEvent,
 	ConfigResponse,
+	HistoryQuery,
+	HistoryResponse,
 	ListResponse,
+	MoveNotice,
 	Rule,
 	RuleInput,
 	RuleItem,
@@ -38,6 +41,16 @@ export const api = {
 	setRuleEnabled: (id: string, enabled: boolean) =>
 		request<{ ok: true }>(`/api/rules/${id}`, { method: 'PATCH', body: JSON.stringify({ enabled }) }),
 	deleteRule: (id: string) => request<{ ok: true }>(`/api/rules/${id}`, { method: 'DELETE' }),
+	history: ({ page, search, status, by }: HistoryQuery, signal?: AbortSignal) => {
+		const params = new URLSearchParams({ page: String(page) });
+		if (search) params.set('search', search);
+		if (status) params.set('status', status);
+		if (by) params.set('by', by);
+		return request<HistoryResponse>(`/api/history?${params}`, { signal });
+	},
+	moveNotice: () => request<MoveNotice>('/api/history/notice'),
+	clearMoveNotice: (upTo: number) =>
+		request<MoveNotice>('/api/history/notice', { method: 'POST', body: JSON.stringify({ upTo }) }),
 	mkdir: (parent: string, name: string) =>
 		request<{ path: string }>('/api/mkdir', {
 			method: 'POST',
@@ -115,6 +128,11 @@ export function formatDate(ms: number): string {
 /** Last path segment, for compact labels. */
 export function basename(p: string): string {
 	return p.split('/').filter(Boolean).pop() ?? p;
+}
+
+/** Folder part of a path. */
+export function dirname(p: string): string {
+	return p.slice(0, p.lastIndexOf('/')) || '/';
 }
 
 /**

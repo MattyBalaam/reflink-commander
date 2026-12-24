@@ -32,7 +32,8 @@ src/
     server/move.ts              moveItem(): mv --no-copy …; on EXDEV reflinkCopy → compareTrees → rm -rf --one-file-system
     server/rules.ts             DATA_DIR/rules.json CRUD, validateRule(), matchesPattern(), protectedFolders()
     server/watcher.ts           scanRule() (read-only), processItem(), 60 s polling started from hooks.server.ts init
-    server/history.ts           DATA_DIR/history.db via node:sqlite; recordMove() (never throws), lastForRule()
+    server/history.ts           DATA_DIR/history.db via node:sqlite; recordMove() (never throws), lastForRule(), listMoves() (paged/filtered), movedSince()
+    server/notice.ts            "items moved" notice: DATA_DIR/notice.json holds the history id it was cleared at (shared by all browsers)
     server/lock.ts              exclusive(): one copy/move at a time across batches and rules
     server/measure.ts           measure(): files + bytes under an item
     server/batch.ts             handleBatch(): shared copy/move runner; NDJSON progress stream (plan/start/result/end) or JSON; stopBatch(id)
@@ -41,9 +42,11 @@ src/
     components/ConfigureDialog.svelte  <dialog> folder picker: add/remove/reorder/mkdir
     components/ProgressDialog.svelte   modal for a running copy/move: live stats, results, Stop after current item
     components/RulesDialog.svelte      watch rules: list, add, preview + confirm before switching on
+    components/MovedNotice.svelte      main page: items moved since last cleared; polls every 30 s
     components/Browser.svelte          expanded "from" folder: select, shift-range, filter, hidden
   routes/
     +page.svelte                orchestrates panels, action bar, results log
+    history/+page.svelte        move history: search, filters, paging; rows become cards under 900px
     api/config  GET/PUT         { fromFolders, toFolders } (+ baseDir, missing)
     api/list    GET ?path=      directory listing, dirs first
     api/copy    POST            { sources[], dest } → per-item results (sequential)
@@ -53,6 +56,8 @@ src/
     api/rules   GET/POST        list (with problem + last history entry) / create, switched on
     api/rules/preview POST      what a rule would act on now (read-only)
     api/rules/[id] PATCH/DELETE { enabled } / delete the rule (files and history stay)
+    api/history GET             ?page= &search= &status= &by=manual|rule → a page of moves + current rules (read-only)
+    api/history/notice GET/POST what moved since last cleared / { upTo } clears up to that entry (history itself unchanged)
     api/scan    POST            { path, includeHidden } → uncopied files (read-only, recursive, no symlinks)
 ```
 
@@ -100,7 +105,7 @@ Env vars: `BASE_DIR`, `DATA_DIR`, `PORT`. `ORIGIN` isn't needed: there are no fo
 - Progress is per item: one big folder is a single `cp`, so there's no progress inside it. Stop takes effect after the current item.
 - No keyboard navigation (arrow keys, Space to select, Enter to open, F5 to copy).
 - Copies go to a hidden `.reflink-commander-<uuid>.tmp` beside the target, then get renamed. If the container is killed mid-copy, that temp item stays behind and needs deleting by hand.
-- History has no viewer yet (planned: a table of what moved and when). Folders are one row each, with a file count. Manual copies aren't logged.
+- History only stores `rule_id`, so entries of a deleted rule show as "Deleted rule". Folders are one row each, with a file count. Manual copies aren't logged. Entries are never pruned.
 - Rules can't be edited: delete and re-create. A download that stalls under its final name for longer than the wait is treated as finished.
 - Move exists (confirmed in a dialog; rename, or reflink copy + delete across subvolumes). No rename-in-place or delete, on purpose. Discuss before adding destructive operations.
 

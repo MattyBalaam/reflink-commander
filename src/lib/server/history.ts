@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import type { CopyResult, HistoryEntry } from '#lib/types.ts';
+import type { CopyResult, HistoryEntry, HistoryQuery, HistoryResponse, MoveNotice } from '#lib/types.ts';
 import { DATA_DIR } from './paths.ts';
 
 /**
@@ -10,6 +10,13 @@ import { DATA_DIR } from './paths.ts';
  */
 
 let db: DatabaseSync | null = null;
+
+const COLUMNS = 'id, at, source, target, archived, status, message, files, bytes, rule_id AS ruleId';
+
+/** For searching: ignores case, also of accented letters, which Macs may send decomposed. */
+function fold(s: string): string {
+	return s.normalize('NFC').toLowerCase();
+}
 
 function open(): DatabaseSync {
 	if (db) return db;
@@ -42,6 +49,7 @@ function open(): DatabaseSync {
 		opened.close();
 		throw e;
 	}
+	opened.function('fold', { deterministic: true }, (s) => fold(String(s)));
 	return (db = opened);
 }
 
@@ -90,8 +98,7 @@ export function lastForRule(ruleId: string): HistoryEntry | null {
 	try {
 		const row = open()
 			.prepare(
-				`SELECT id, at, source, target, archived, status, message, files, bytes, rule_id AS ruleId
-				 FROM moves WHERE rule_id = ? ORDER BY id DESC LIMIT 1`
+				`SELECT ${COLUMNS} FROM moves WHERE rule_id = ? ORDER BY id DESC LIMIT 1`
 			)
 			.get(ruleId);
 		return row ? ({ ...row } as unknown as HistoryEntry) : null;
@@ -99,4 +106,46 @@ export function lastForRule(ruleId: string): HistoryEntry | null {
 		console.warn(`[history] Couldn't read the history: ${(e as Error).message}`);
 		return null;
 	}
+}
+
+const PAGE_SIZE = 50;
+
+/** One page of matching moves, newest first. Throws if the database can't be read. */
+export function listMoves({ page, search, status, by }: HistoryQuery): Omit<HistoryResponse, 'rules'> {
+	const where: string[] = [];
+	const values: string[] = [];
+	if (search) {
+		where.push('(instr(fold(source), ?) OR instr(fold(target), ?))');
+		values.push(fold(search), fold(search));
+	}
+	if (status) {
+		where.push('status = ?');
+		values.push(status);
+	}
+	if (by) where.push(by === 'rule' ? 'rule_id IS NOT NULL' : 'rule_id IS NULL');
+	const filter = where.length ? `WHERE ${where.join(' AND ')}` : '';
+
+	const d = open();
+	const { total } = d.prepare(`SELECT count(*) AS total FROM moves ${filter}`).get(...values) as { total: number };
+	const rows = d
+		.prepare(`SELECT ${COLUMNS} FROM moves ${filter} ORDER BY at DESC, id DESC LIMIT ? OFFSET ?`)
+		.all(...values, PAGE_SIZE, (page - 1) * PAGE_SIZE);
+	return { entries: rows as unknown as HistoryEntry[], total, page, pageSize: PAGE_SIZE };
+}
+
+/** Highest entry id, or 0 if nothing is logged. */
+export function lastMoveId(): number {
+	return (open().prepare('SELECT coalesce(max(id), 0) AS id FROM moves').get() as { id: number }).id;
+}
+
+/** Items actually moved (not skipped or failed) after the given entry. */
+export function movedSince(id: number): MoveNotice {
+	const d = open();
+	const { moved, byRule } = d
+		.prepare(`SELECT count(*) AS moved, count(rule_id) AS byRule FROM moves WHERE id > ? AND status = 'moved'`)
+		.get(id) as { moved: number; byRule: number };
+	const latest = d
+		.prepare(`SELECT ${COLUMNS} FROM moves WHERE id > ? AND status = 'moved' ORDER BY id DESC LIMIT 1`)
+		.get(id);
+	return { moved, byRule, latest: (latest as unknown as HistoryEntry) ?? null };
 }

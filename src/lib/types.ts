@@ -112,6 +112,38 @@ export interface HistoryEntry {
 	ruleId: string | null;
 }
 
+/** Moves are never logged as 'copied'. */
+export type HistoryStatus = Exclude<CopyStatus, 'copied'>;
+
+export interface HistoryQuery {
+	/** 1-based. */
+	page: number;
+	/** Text to find in the source or target path. Empty matches everything. */
+	search: string;
+	status: HistoryStatus | null;
+	by: 'manual' | 'rule' | null;
+}
+
+export interface HistoryResponse {
+	/** Newest first. */
+	entries: HistoryEntry[];
+	/** Matching entries on all pages. */
+	total: number;
+	page: number;
+	pageSize: number;
+	/** Current rules, to look up `ruleId`. null if rules.json couldn't be read. */
+	rules: Rule[] | null;
+}
+
+/** Items moved since the notice was last cleared. */
+export interface MoveNotice {
+	moved: number;
+	/** How many of those were moved by watch rules. */
+	byRule: number;
+	/** Newest of them, or null if there are none. */
+	latest: HistoryEntry | null;
+}
+
 export interface ScanRequest {
 	/** Folder to check, recursively. */
 	path: string;

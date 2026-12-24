@@ -3,6 +3,7 @@
 	import Browser from '#lib/components/Browser.svelte';
 	import ConfigureDialog from '#lib/components/ConfigureDialog.svelte';
 	import FolderPanel from '#lib/components/FolderPanel.svelte';
+	import MovedNotice from '#lib/components/MovedNotice.svelte';
 	import ProgressDialog from '#lib/components/ProgressDialog.svelte';
 	import RulesDialog from '#lib/components/RulesDialog.svelte';
 	import type { BatchAction, ConfigResponse, CopyResult } from '#lib/types.ts';
@@ -108,8 +109,11 @@
 	<div class="titlebar">
 		<h1>Reflink Commander</h1>
 		{#if config}<span class="base">base: <code>{config.baseDir}</code></span>
-			<button class="rules sm" onclick={() => (showRules = true)}>Watch rules</button>{/if}
+			<button class="rules sm" onclick={() => (showRules = true)}>Watch rules</button>
+			<a class="button sm" href="/history">History</a>{/if}
 	</div>
+
+	<MovedNotice {refreshKey} />
 
 	{#if loadError}
 		<p class="error" role="alert">Could not load configuration: {loadError}</p>
@@ -248,7 +252,8 @@
 	.titlebar {
 		display: flex;
 		align-items: baseline;
-		gap: 1rem;
+		flex-wrap: wrap;
+		gap: 0.5rem 1rem;
 	}
 	h1 {
 		margin: 0;

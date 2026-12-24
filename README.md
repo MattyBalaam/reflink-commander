@@ -16,8 +16,8 @@ Small SvelteKit web app for the UGREEN NAS (UGOS, Btrfs). It copies files and fo
 
 ## Stack
 - SvelteKit 3 + Svelte 5 (runes), `@sveltejs/adapter-node`
-- Settings in `DATA_DIR/config.json` and `rules.json`; move history in `DATA_DIR/history.db` (SQLite, built into Node)
-- Plain JSON endpoints under `/api` (config, list, copy, move, rules, mkdir)
+- Settings in `DATA_DIR/config.json` and `rules.json`; move history in `DATA_DIR/history.db` (SQLite, built into Node); `notice.json` remembers when the moved-items notice was cleared
+- Plain JSON endpoints under `/api` (config, list, copy, move, rules, history, mkdir)
 
 ## Run on the NAS
 GitHub Actions publishes `ghcr.io/mattybalaam/reflink-commander` (amd64 + arm64) on every push to `main`.
@@ -54,7 +54,8 @@ docker compose -f test/compose.btrfs.yaml down -v         # -v deletes the Btrfs
 - **Failed copies:** copies are made under a temporary hidden name and renamed when complete, so a failure leaves no partial target.
 - **Move:** after a confirmation, renames the selected items into the destination. Between shared folders (separate Btrfs subvolumes, where renaming isn't possible) it makes a reflink copy, checks the copy matches (entries, sizes, link targets), then deletes the original; if any step fails the original is kept. Never overwrites, never makes a normal copy, and only moves items inside a From folder (never a configured folder itself).
 - **Watch rules:** a rule checks a folder every minute. Each file or folder directly inside it is reflink-copied to the destination (folders whole) once unchanged for a set time (5 minutes by default), and the original is then put in `- moved files` inside the watched folder. That folder is created when needed and never watched. A preview lists what will be processed before a rule is switched on. Hidden files, symlinks and unfinished downloads (`.part`, `.crdownload`, …) are left alone, and existing targets are never overwritten.
-- **History:** every move, manual or by a rule, is logged in `history.db`: when, from, to, size, file count and result.
+- **History:** every move, manual or by a rule, is logged in `history.db`: when, from, to, size, file count and result. The **History** button opens it, newest first, with search on the from and to paths and filters for result and manual/rule. For rule moves it also shows where the original was put. A rule that has since been deleted shows as "Deleted rule".
+- **Moved-items notice:** when anything has been moved, manually or by a rule, a panel at the top of the main page says how many items and which was latest. It stays until you press **Clear**, which clears it in every browser and leaves the history as it is. Skipped and failed items aren't counted.
 - **Progress:** copies and moves open a dialog with live progress (items, files, data, elapsed, speed, per-item results). **Stop after current item** lets the running item finish and skips the rest. Progress is per item, so a single large folder shows as one step.
 - **Find uncopied:** lists files in the current folder (and subfolders) that have no file with the same **name and size** anywhere under any To folder. Moved copies count; renamed ones don't. A To folder inside the source is skipped. Read-only.
 

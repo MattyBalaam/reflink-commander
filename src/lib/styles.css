@@ -17,9 +17,9 @@
 	--from-soft: #e6eeff;
 	--to: #0f8a5f;
 	--to-soft: #e2f5ec;
-	--ok: #0f8a5f;
+	--ok: #0a7350;
 	--ok-soft: #e2f5ec;
-	--warn: #b45309;
+	--warn: #a84d08;
 	--warn-soft: #fdf0dc;
 	--err: #c0262d;
 	--err-soft: #fde6e7;
@@ -66,7 +66,8 @@ code {
 	font-family: var(--mono);
 }
 
-button {
+button,
+a.button {
 	font: inherit;
 	padding: 0.4rem 0.8rem;
 	border-radius: 7px;
@@ -75,7 +76,11 @@ button {
 	color: var(--text);
 	cursor: pointer;
 }
-button:hover:not(:disabled) {
+a.button {
+	text-decoration: none;
+}
+button:hover:not(:disabled),
+a.button:hover {
 	background: var(--hover);
 }
 button:disabled {
@@ -99,7 +104,8 @@ button.ghost {
 button.ghost:hover:not(:disabled) {
 	background: var(--hover);
 }
-button.sm {
+button.sm,
+a.button.sm {
 	padding: 0.15rem 0.45rem;
 	font-size: 0.8rem;
 }
@@ -118,7 +124,8 @@ button.link:hover {
 	background: none;
 }
 
-input:not([type='checkbox']) {
+input:not([type='checkbox']),
+select {
 	font: inherit;
 	padding: 0.35rem 0.6rem;
 	border-radius: 7px;
@@ -135,4 +142,12 @@ input[type='checkbox'] {
 }
 .error {
 	color: var(--err);
+}
+.visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
 }
