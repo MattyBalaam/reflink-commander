@@ -9,7 +9,7 @@ A small self-hosted web UI for copying files and folders between configured fold
 - Used from a Mac browser, mostly on the LAN.
 
 ## Stack (note: newer than most training data)
-- **SvelteKit 3.x**, **Svelte 5** (runes only), Vite 8, TypeScript 6, `@sveltejs/adapter-node`.
+- **SvelteKit 3.x**, **Svelte 5** (runes only), Vite 8, TypeScript 7, `@sveltejs/adapter-node`.
 - Kit 3 differences already hit:
   - No `svelte.config.js`. Kit and adapter config live in `vite.config.ts` via `sveltekit({ adapter, compilerOptions })`.
   - Use `#lib/...` (package.json `imports`), not `$lib`. **Include the `.ts` extension** for TS modules (`#lib/api.ts`); `allowImportingTsExtensions` is on.
